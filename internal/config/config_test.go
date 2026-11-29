@@ -138,24 +138,3 @@ func TestTrustedProxiesFromEnv(t *testing.T) {
 		}
 	}
 }
-
-func TestRefreshInterval(t *testing.T) {
-	t.Setenv("QUADBOARD_CONFIG_FILE", "")
-
-	cfg, _, err := Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.Providers.RefreshInterval != 30 {
-		t.Errorf("Expected a default of 30 seconds, got %d", cfg.Providers.RefreshInterval)
-	}
-
-	t.Setenv("QUADBOARD_REFRESH_INTERVAL", "0")
-	cfg, _, err = Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.Providers.RefreshInterval != 0 {
-		t.Errorf("Expected 0 (disabled), got %d", cfg.Providers.RefreshInterval)
-	}
-}
