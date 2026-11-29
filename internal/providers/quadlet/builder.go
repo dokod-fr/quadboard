@@ -2,6 +2,7 @@ package quadlet
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"sort"
@@ -86,14 +87,27 @@ func guessLogoFromImage(image string) string {
 func Build(model *Model, cfg *config.QuadletConfig) ([]domain.Resource, error) {
 	resources := make(map[string]*domain.Resource)
 
+	// Resources are keyed by file name: Pod= refers to the .pod file, not to PodName=,
+	// and ContainerName= is optional.
+	add := func(id, path string, res *domain.Resource) {
+		if _, exists := resources[id]; exists {
+			slog.Warn("Quadlet with the same file name already loaded, ignored",
+				slog.String("name", id),
+				slog.String("path", path),
+			)
+			return
+		}
+		resources[id] = res
+	}
+
 	// Every Pod becomes a Resource.
 	for _, pod := range model.Pods {
-		if shouldIgnore(pod.Name, pod.Labels) {
+		if shouldIgnore(pod.Filename, pod.Labels) {
 			continue
 		}
 
 		res := &domain.Resource{
-			ID:     pod.Name,
+			ID:     pod.Filename,
 			Name:   pod.Name,
 			Health: domain.HealthUnknown,
 		}
@@ -102,33 +116,36 @@ func Build(model *Model, cfg *config.QuadletConfig) ([]domain.Resource, error) {
 
 		enrichResource(res, pod.Labels, "")
 
-		resources[pod.Name] = res
+		add(pod.Filename, pod.Path, res)
 	}
 
 	// Standalone containers become Resources.
 	// Containers belonging to a Pod enrich the Pod Resource.
 	for _, container := range model.Containers {
-		if shouldIgnore(container.Name, container.Labels) {
+		if shouldIgnore(container.Filename, container.Labels) {
 			continue
 		}
 
 		// Case: container standalone
 		if container.Pod == "" {
 			res := &domain.Resource{
-				ID:     container.Name,
+				ID:     container.Filename,
 				Name:   container.Name,
 				Health: domain.HealthUnknown,
 			}
 			res.Description = container.Description
 			enrichResource(res, container.Labels, container.Image)
 
-			resources[container.Name] = res
+			add(container.Filename, container.Path, res)
 			continue
 		}
 
-		// Pod not found: ignore for now.
 		podRes, ok := resources[container.Pod]
 		if !ok {
+			slog.Warn("Pod referenced by container not found, container ignored",
+				slog.String("container", container.Filename),
+				slog.String("pod", container.Pod+".pod"),
+			)
 			continue
 		}
 

@@ -1,0 +1,7 @@
+# No ContainerName= either: must not overwrite whoami
+[Unit]
+Description=Developer tools
+
+[Container]
+Image=docker.io/corentinth/it-tools:latest
+Label=quadboard.icon=box

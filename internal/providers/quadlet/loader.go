@@ -89,15 +89,17 @@ func loadEntry(model *Model, path string, d fs.DirEntry) error {
 	case ".pod":
 		slog.Info("Pod detected", slog.String("name", name), slog.String("path", path))
 		model.Pods = append(model.Pods, Pod{
-			Name: name,
-			Path: path,
+			Name:     name,
+			Filename: name,
+			Path:     path,
 		})
 
 	case ".container":
 		slog.Info("Container detected", slog.String("name", name), slog.String("path", path))
 		model.Containers = append(model.Containers, Container{
-			Name: name,
-			Path: path,
+			Name:     name,
+			Filename: name,
+			Path:     path,
 		})
 
 	case ".volume":

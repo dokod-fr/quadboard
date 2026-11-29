@@ -1,0 +1,7 @@
+# PodName= differs from the file name: Pod=media.pod must still resolve
+[Unit]
+Description=Media stack
+
+[Pod]
+PodName=jellyfin-pod
+Label=quadboard.icon=box

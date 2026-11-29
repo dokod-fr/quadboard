@@ -6,8 +6,10 @@ type Model struct {
 	Volumes    []Volume
 }
 
+// Pod and Container are identified by Filename (without extension), as systemd
+// and Quadlet do: it is what Pod= refers to. Name is only for display.
 type Pod struct {
-	Name        string // Logic nme
+	Name        string // PodName=, or Filename when not set
 	Filename    string // nextcloud
 	Path        string
 	Description string
@@ -15,7 +17,7 @@ type Pod struct {
 }
 
 type Container struct {
-	Name        string // Logic name
+	Name        string // ContainerName=, or Filename when not set
 	Filename    string // nextcloud-app
 	Path        string
 	Description string

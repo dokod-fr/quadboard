@@ -1,0 +1,7 @@
+# No ContainerName=: the file name identifies the resource
+[Unit]
+Description=Who am I
+
+[Container]
+Image=docker.io/traefik/whoami:v1
+Label=quadboard.icon=box

@@ -28,7 +28,7 @@ func parsePod(p *Pod) error {
 		return err
 	}
 
-	p.Name = file.Section("Pod").First("PodName")
+	p.Name = displayName(file.Section("Pod").First("PodName"), p.Filename)
 	p.Description = file.Section("Unit").First("Description")
 
 	p.Labels = parseLabels(file.Section("Pod")["Label"])
@@ -42,7 +42,7 @@ func parseContainer(c *Container) error {
 		return err
 	}
 
-	c.Name = file.Section("Container").First("ContainerName")
+	c.Name = displayName(file.Section("Container").First("ContainerName"), c.Filename)
 	c.Description = file.Section("Unit").First("Description")
 	c.Image = file.Section("Container").First("Image")
 
@@ -53,6 +53,14 @@ func parseContainer(c *Container) error {
 	c.Labels = parseLabels(file.Section("Container")["Label"])
 
 	return nil
+}
+
+// displayName falls back to the file name when PodName= / ContainerName= is not set.
+func displayName(directive, filename string) string {
+	if directive != "" {
+		return directive
+	}
+	return filename
 }
 
 // Transform array in dic key/value

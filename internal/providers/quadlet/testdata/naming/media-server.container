@@ -1,0 +1,9 @@
+[Unit]
+Description=Jellyfin server
+
+[Container]
+ContainerName=jellyfin
+Image=docker.io/jellyfin/jellyfin:10
+Pod=media.pod
+Label=quadboard.url=https://media.example.com
+Label=quadboard.group=media
