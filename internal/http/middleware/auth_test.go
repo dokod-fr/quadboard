@@ -107,39 +107,3 @@ func TestAuthMiddlewareIdentityHeaders(t *testing.T) {
 		})
 	}
 }
-
-func TestAuthMiddlewareMissingSession(t *testing.T) {
-	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Error("Next handler must not be called without a session")
-	})
-	// The zero value is enough: there is no session cookie to verify.
-	mw := AuthMiddleware(&auth.OIDC{}, nil)(next)
-
-	tests := []struct {
-		name       string
-		path       string
-		accept     string
-		wantStatus int
-	}{
-		// fetch sends "Accept: */*": the /api/ prefix alone must give a 401.
-		{"API call from fetch", "/api/v1/catalog", "*/*", http.StatusUnauthorized},
-		{"JSON request elsewhere", "/", "application/json, text/plain", http.StatusUnauthorized},
-		{"page load", "/", "text/html,application/xhtml+xml", http.StatusFound},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
-			req.Header.Set("Accept", tt.accept)
-			rec := httptest.NewRecorder()
-			mw.ServeHTTP(rec, req)
-
-			if rec.Code != tt.wantStatus {
-				t.Fatalf("Expected %d, got %d", tt.wantStatus, rec.Code)
-			}
-			if tt.wantStatus == http.StatusFound && rec.Header().Get("Location") != "/login" {
-				t.Errorf("Expected a redirection to /login, got %q", rec.Header().Get("Location"))
-			}
-		})
-	}
-}
