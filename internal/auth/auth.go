@@ -27,11 +27,17 @@ type OIDC struct {
 	secure       bool
 }
 
+// SessionDuration is how long an OIDC session stays valid after login.
+const SessionDuration = 24 * time.Hour
+
 type Session struct {
 	Username string   `json:"username"`
 	Groups   []string `json:"groups"`
 	Email    string   `json:"email"`
 	Source   string   `json:"source"`
+	// ExpiresAt is a Unix timestamp, signed with the rest of the session:
+	// the cookie expiry alone would not stop a copied cookie from being replayed.
+	ExpiresAt int64 `json:"exp"`
 }
 
 // MinSecretKeyLength is the minimum length, in bytes, of the key signing session cookies.
@@ -41,6 +47,9 @@ const MinSecretKeyLength = 32
 // ErrSecretKeyTooShort is returned when the session signing key is empty or too short:
 // anyone could otherwise forge a valid session cookie.
 var ErrSecretKeyTooShort = fmt.Errorf("auth.secret_key must be at least %d characters long (generate one with: openssl rand -base64 32)", MinSecretKeyLength)
+
+// ErrSessionExpired is returned for a session without expiry or past its expiry.
+var ErrSessionExpired = errors.New("session expired")
 
 func NewOIDC(ctx context.Context, issuer, clientID, clientSecret, baseURL, secretKey string, secure bool) (*OIDC, error) {
 	// Checked first so that a misconfiguration fails fast, without waiting for the provider.
@@ -276,6 +285,9 @@ func (o *OIDC) GetSessionFromRequest(r *http.Request) (*Session, error) {
 }
 
 func (o *OIDC) setSessionCookie(w http.ResponseWriter, session Session) error {
+	expiresAt := time.Now().Add(SessionDuration)
+	session.ExpiresAt = expiresAt.Unix()
+
 	encoded, err := o.encodeSession(session)
 	if err != nil {
 		return err
@@ -288,7 +300,7 @@ func (o *OIDC) setSessionCookie(w http.ResponseWriter, session Session) error {
 		HttpOnly: true,
 		Secure:   o.secure,
 		SameSite: http.SameSiteLaxMode,
-		Expires:  time.Now().Add(24 * time.Hour),
+		Expires:  expiresAt,
 	})
 	return nil
 }
@@ -333,6 +345,11 @@ func (o *OIDC) decodeSession(s string) (*Session, error) {
 	var session Session
 	if err := json.Unmarshal(data, &session); err != nil {
 		return nil, err
+	}
+
+	// Sessions created before expiry was signed have no ExpiresAt: reject them too.
+	if session.ExpiresAt == 0 || time.Now().Unix() >= session.ExpiresAt {
+		return nil, ErrSessionExpired
 	}
 
 	return &session, nil
