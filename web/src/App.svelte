@@ -2,31 +2,51 @@
 	import { onMount } from "svelte";
 	import Header from "./lib/Header.svelte";
 	import Card from "./lib/Card.svelte";
-	import { SearchX } from "@lucide/svelte";
-	import { api } from "./lib/api";
+	import { SearchX, PackageOpen, TriangleAlert } from "@lucide/svelte";
+	import { api, SessionExpiredError } from "./lib/api";
 
 	let resources = $state([] as any[]);
+	// "loading" until the first answer: skeletons are only shown then.
+	let status = $state<"loading" | "ready" | "error">("loading");
 	let searchTerm = $state("");
 	let isGrouped = $state(false);
-	let username = $state(""); // <-- Ajouté
+	let username = $state("");
 	let activeGroupFilter = $state<string | null>(null);
 
-	onMount(async () => {
+	async function fetchCatalog(): Promise<any[]> {
+		const res = await api("/api/v1/catalog");
+		if (!res.ok) throw new Error(`HTTP ${res.status}`);
+		return await res.json();
+	}
+
+	async function loadCatalog() {
+		status = "loading";
 		try {
-			// 1. Récupération des infos utilisateur et config
+			resources = await fetchCatalog();
+			status = "ready";
+		} catch (e) {
+			if (e instanceof SessionExpiredError) return;
+			console.error(e);
+			status = "error";
+		}
+	}
+
+	onMount(async () => {
+		// 1. Récupération des infos utilisateur et config
+		try {
 			const meRes = await api("/api/v1/me");
 			if (meRes.ok) {
 				const meData = await meRes.json();
 				username = meData.username || "";
 				isGrouped = meData.groupByDefault;
 			}
-
-			// 2. Récupération du catalogue
-			const res = await api("/api/v1/catalog");
-			resources = await res.json();
 		} catch (e) {
+			if (e instanceof SessionExpiredError) return;
 			console.error(e);
 		}
+
+		// 2. Récupération du catalogue
+		await loadCatalog();
 	});
 
 	let filtered = $derived(
@@ -56,7 +76,7 @@
 <Header bind:searchTerm bind:isGrouped {username} />
 
 <main class="container">
-	{#if resources.length === 0}
+	{#if status === "loading"}
 		<div class="card-grid">
 			{#each Array(8) as _, i}
 				<div class="card skeleton">
@@ -73,6 +93,17 @@
 					<div class="card-footer"><div class="skeleton-line link"></div></div>
 				</div>
 			{/each}
+		</div>
+	{:else if status === "error"}
+		<div class="empty-state">
+			<TriangleAlert size={48} />
+			<p>Impossible de charger le catalogue.</p>
+			<button class="retry" onclick={loadCatalog}>Réessayer</button>
+		</div>
+	{:else if resources.length === 0}
+		<div class="empty-state">
+			<PackageOpen size={48} />
+			<p>Aucune application découverte.</p>
 		</div>
 	{:else if filtered.length === 0}
 		<div class="empty-state">
@@ -205,6 +236,14 @@
 		}
 	}
 
+	.retry {
+		background: none;
+		border: 1px solid var(--border-color);
+		border-radius: 6px;
+		padding: 0.4rem 0.8rem;
+		cursor: pointer;
+		color: var(--text-color);
+	}
 	.empty-state {
 		grid-column: 1 / -1;
 		text-align: center;
