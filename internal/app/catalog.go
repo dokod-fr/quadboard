@@ -1,15 +1,44 @@
 package app
 
 import (
+	"reflect"
 	"sync"
+	"time"
 
 	"github.com/dokod-fr/quadboard/internal/domain"
 )
 
+// Catalog keeps the resources in memory so that HTTP requests stay fast,
+// and refreshes them from the providers on demand.
 type Catalog struct {
-	registry  *ProviderRegistry
+	registry *ProviderRegistry
+
+	// refreshMu serializes scans: only one runs at a time.
+	refreshMu sync.Mutex
+
 	mu        sync.RWMutex
 	resources []domain.Resource
+	status    Status
+}
+
+// Status describes the last successful scan.
+type Status struct {
+	// Version increases each time a scan changes the catalog; 0 before the first scan.
+	Version uint64
+	// ScannedAt is the time of the last successful scan, zero before the first one.
+	ScannedAt time.Time
+}
+
+// Diff lists what a scan changed. Removed holds the resources as they were before the scan.
+type Diff struct {
+	Added   []domain.Resource
+	Updated []domain.Resource
+	Removed []domain.Resource
+}
+
+// Empty reports whether the scan changed nothing.
+func (d Diff) Empty() bool {
+	return len(d.Added) == 0 && len(d.Updated) == 0 && len(d.Removed) == 0
 }
 
 func NewCatalog(registry *ProviderRegistry) *Catalog {
@@ -19,7 +48,7 @@ func NewCatalog(registry *ProviderRegistry) *Catalog {
 	}
 }
 
-// Put resource in cache to keep HTTP request fast
+// Resources returns a copy of the cached resources.
 func (c *Catalog) Resources() []domain.Resource {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -30,16 +59,68 @@ func (c *Catalog) Resources() []domain.Resource {
 	return copied
 }
 
-// Keep resource up to date
-func (c *Catalog) Refresh() error {
+// Status returns the version and time of the last successful scan.
+func (c *Catalog) Status() Status {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	return c.status
+}
+
+// Refresh scans the providers and replaces the cached resources.
+// Concurrent calls run one after the other. On error, the previous
+// resources are kept and the status is left unchanged.
+func (c *Catalog) Refresh() (Diff, error) {
+	c.refreshMu.Lock()
+	defer c.refreshMu.Unlock()
+
 	newResources, err := c.registry.Resources()
 	if err != nil {
-		return err
+		return Diff{}, err
+	}
+	if newResources == nil {
+		newResources = make([]domain.Resource, 0)
 	}
 
 	c.mu.Lock()
-	c.resources = newResources
-	c.mu.Unlock()
+	defer c.mu.Unlock()
 
-	return nil
+	diff := diffResources(c.resources, newResources)
+
+	c.resources = newResources
+	c.status.ScannedAt = time.Now()
+	if !diff.Empty() || c.status.Version == 0 {
+		c.status.Version++
+	}
+
+	return diff, nil
+}
+
+// diffResources compares two scans by resource ID.
+func diffResources(before, after []domain.Resource) Diff {
+	previous := make(map[string]domain.Resource, len(before))
+	for _, r := range before {
+		previous[r.ID] = r
+	}
+
+	var diff Diff
+	for _, r := range after {
+		old, existed := previous[r.ID]
+		switch {
+		case !existed:
+			diff.Added = append(diff.Added, r)
+		case !reflect.DeepEqual(old, r):
+			diff.Updated = append(diff.Updated, r)
+		}
+		delete(previous, r.ID)
+	}
+
+	// What is left was not found by this scan.
+	for _, r := range before {
+		if _, removed := previous[r.ID]; removed {
+			diff.Removed = append(diff.Removed, r)
+		}
+	}
+
+	return diff
 }

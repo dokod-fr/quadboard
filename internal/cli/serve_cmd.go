@@ -64,7 +64,7 @@ func Run(cmd *cobra.Command, args []string) error {
 
 	// First refresh at start
 	slog.Info("Performing initial catalog scan...")
-	if err := catalog.Refresh(); err != nil {
+	if _, err := catalog.Refresh(); err != nil {
 		slog.Warn("Initial catalog scan failed or completed with warnings", "error", err)
 	} else {
 		slog.Info("Catalog populated successfully", "resources_count", len(catalog.Resources()))

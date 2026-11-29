@@ -2,6 +2,9 @@ package app_test
 
 import (
 	"errors"
+	"slices"
+	"sort"
+	"sync"
 	"testing"
 
 	"github.com/dokod-fr/quadboard/internal/app"
@@ -28,7 +31,7 @@ func TestCatalog_RefreshAndResources(t *testing.T) {
 		t.Fatal("Catalog should be empty at initial state")
 	}
 
-	err := catalog.Refresh()
+	_, err := catalog.Refresh()
 	if err != nil {
 		t.Fatalf("Refresh failed: %v", err)
 	}
@@ -60,5 +63,143 @@ func TestRegistry_FailingProviderDoesNotHideOthers(t *testing.T) {
 func TestRegistry_AllProvidersFail(t *testing.T) {
 	if _, err := app.NewProviderRegistry(failingProvider{}, failingProvider{}).Resources(); err == nil {
 		t.Fatal("Expected an error when every provider fails")
+	}
+}
+
+// switchableProvider returns whatever the test sets, or an error.
+type switchableProvider struct {
+	mu        sync.Mutex
+	resources []domain.Resource
+	err       error
+}
+
+func (p *switchableProvider) set(resources []domain.Resource, err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.resources, p.err = resources, err
+}
+
+func (p *switchableProvider) Resources() ([]domain.Resource, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.resources, p.err
+}
+
+func ids(resources []domain.Resource) []string {
+	out := make([]string, 0, len(resources))
+	for _, r := range resources {
+		out = append(out, r.ID)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func TestCatalog_RefreshDiff(t *testing.T) {
+	provider := &switchableProvider{}
+	catalog := app.NewCatalog(app.NewProviderRegistry(provider))
+
+	if s := catalog.Status(); s.Version != 0 || !s.ScannedAt.IsZero() {
+		t.Fatalf("Expected an empty status before the first scan, got %+v", s)
+	}
+
+	// First scan: everything is added.
+	provider.set([]domain.Resource{{ID: "a", URL: "https://a"}, {ID: "b"}, {ID: "c"}}, nil)
+	diff, err := catalog.Refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(diff.Added); !slices.Equal(got, []string{"a", "b", "c"}) {
+		t.Errorf("Added = %v", got)
+	}
+	first := catalog.Status()
+	if first.Version != 1 || first.ScannedAt.IsZero() {
+		t.Errorf("Expected version 1 with a scan date, got %+v", first)
+	}
+
+	// a modified, b removed, d added, c unchanged.
+	provider.set([]domain.Resource{{ID: "a", URL: "https://a2"}, {ID: "c"}, {ID: "d"}}, nil)
+	diff, err = catalog.Refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(diff.Added); !slices.Equal(got, []string{"d"}) {
+		t.Errorf("Added = %v", got)
+	}
+	if got := ids(diff.Updated); !slices.Equal(got, []string{"a"}) {
+		t.Errorf("Updated = %v", got)
+	}
+	if got := ids(diff.Removed); !slices.Equal(got, []string{"b"}) {
+		t.Errorf("Removed = %v", got)
+	}
+	if catalog.Status().Version != 2 {
+		t.Errorf("Expected version 2, got %d", catalog.Status().Version)
+	}
+
+	// Nothing changed: same version, newer scan date.
+	before := catalog.Status()
+	diff, err = catalog.Refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := catalog.Status()
+	if !diff.Empty() || after.Version != before.Version || after.ScannedAt.Before(before.ScannedAt) {
+		t.Errorf("Unchanged scan: diff %+v, status %+v -> %+v", diff, before, after)
+	}
+}
+
+func TestCatalog_RefreshErrorKeepsPreviousCatalog(t *testing.T) {
+	provider := &switchableProvider{}
+	catalog := app.NewCatalog(app.NewProviderRegistry(provider))
+
+	provider.set([]domain.Resource{{ID: "a"}}, nil)
+	if _, err := catalog.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	status := catalog.Status()
+
+	provider.set(nil, errors.New("disk on fire"))
+	if _, err := catalog.Refresh(); err == nil {
+		t.Fatal("Expected the provider error")
+	}
+
+	if got := ids(catalog.Resources()); !slices.Equal(got, []string{"a"}) {
+		t.Errorf("Previous resources must be kept, got %v", got)
+	}
+	if catalog.Status() != status {
+		t.Errorf("Status must not change on error: %+v -> %+v", status, catalog.Status())
+	}
+}
+
+func TestCatalog_ConcurrentRefresh(t *testing.T) {
+	provider := &switchableProvider{}
+	provider.set([]domain.Resource{{ID: "a"}, {ID: "b"}}, nil)
+	catalog := app.NewCatalog(app.NewProviderRegistry(provider))
+
+	var wg sync.WaitGroup
+	var added sync.Map
+	for i := range 20 {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			diff, err := catalog.Refresh()
+			if err != nil {
+				t.Error(err)
+			}
+			for _, r := range diff.Added {
+				if _, dup := added.LoadOrStore(r.ID, i); dup {
+					t.Errorf("%s reported as added twice: scans must not overlap", r.ID)
+				}
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			_ = catalog.Resources()
+			_ = catalog.Status()
+		}()
+	}
+	wg.Wait()
+
+	if catalog.Status().Version != 1 {
+		t.Errorf("Expected a single change, got version %d", catalog.Status().Version)
 	}
 }

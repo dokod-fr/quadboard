@@ -23,7 +23,7 @@ func newTestCatalog(t *testing.T) *app.Catalog {
 		{ID: "wiki", Name: "wiki", Group: "users", URL: "https://wiki.internal", Description: "Docs"},
 		{ID: "public", Name: "public", URL: "https://public.internal"},
 	}))
-	if err := catalog.Refresh(); err != nil {
+	if _, err := catalog.Refresh(); err != nil {
 		t.Fatal(err)
 	}
 	return catalog
