@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 // startMockOIDC crée un faux serveur OIDC qui répond à la découverte
@@ -84,8 +85,9 @@ func TestEncodeDecodeSession(t *testing.T) {
 	}
 
 	originalSession := Session{
-		Username: "alice",
-		Groups:   []string{"admins", "users"},
+		Username:  "alice",
+		Groups:    []string{"admins", "users"},
+		ExpiresAt: time.Now().Add(time.Hour).Unix(),
 	}
 
 	encoded, err := o.encodeSession(originalSession)
@@ -117,5 +119,58 @@ func TestDecodeInvalidSignature(t *testing.T) {
 	_, err := o.decodeSession(tamperedCookie)
 	if err == nil {
 		t.Fatal("Expected error when decoding invalid signature, got nil")
+	}
+}
+
+func TestDecodeSessionExpiry(t *testing.T) {
+	o := &OIDC{
+		secretKey: []byte("test-secret-key"),
+	}
+
+	tests := []struct {
+		name      string
+		expiresAt int64
+	}{
+		{"expired", time.Now().Add(-time.Minute).Unix()},
+		{"without expiry", 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Correctly signed: only the expiry must make it fail.
+			encoded, err := o.encodeSession(Session{Username: "alice", ExpiresAt: tt.expiresAt})
+			if err != nil {
+				t.Fatalf("encodeSession failed: %v", err)
+			}
+			if _, err := o.decodeSession(encoded); !errors.Is(err, ErrSessionExpired) {
+				t.Fatalf("Expected ErrSessionExpired, got %v", err)
+			}
+		})
+	}
+}
+
+func TestSetSessionCookieSignsExpiry(t *testing.T) {
+	o := &OIDC{
+		secretKey: []byte("test-secret-key"),
+	}
+
+	rec := httptest.NewRecorder()
+	if err := o.setSessionCookie(rec, Session{Username: "alice"}); err != nil {
+		t.Fatalf("setSessionCookie failed: %v", err)
+	}
+
+	cookies := rec.Result().Cookies()
+	if len(cookies) != 1 {
+		t.Fatalf("Expected 1 cookie, got %d", len(cookies))
+	}
+
+	session, err := o.decodeSession(cookies[0].Value)
+	if err != nil {
+		t.Fatalf("decodeSession failed: %v", err)
+	}
+
+	want := time.Now().Add(SessionDuration).Unix()
+	if session.ExpiresAt < want-5 || session.ExpiresAt > want+5 {
+		t.Errorf("Expected ExpiresAt around %d, got %d", want, session.ExpiresAt)
 	}
 }
