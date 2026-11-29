@@ -13,7 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func NewRouter(catalog *app.Catalog, oidc *auth.OIDC, config *config.Config) http.Handler {
+func NewRouter(catalog *app.Catalog, oidc *auth.OIDC, trustedProxies middleware.TrustedProxies, config *config.Config) http.Handler {
 	r := chi.NewRouter()
 
 	// --- Public routes ---
@@ -44,7 +44,7 @@ func NewRouter(catalog *app.Catalog, oidc *auth.OIDC, config *config.Config) htt
 
 		// Protected routes.
 		r.Group(func(r chi.Router) {
-			r.Use(middleware.AuthMiddleware(oidc))
+			r.Use(middleware.AuthMiddleware(oidc, trustedProxies))
 
 			// UI routes
 			r.Get("/", homeHandler.Serve)

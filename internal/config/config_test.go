@@ -118,3 +118,23 @@ providers:
 		}
 	})
 }
+
+func TestTrustedProxiesFromEnv(t *testing.T) {
+	t.Setenv("QUADBOARD_CONFIG_FILE", "")
+	t.Setenv("QUADBOARD_AUTH_TRUSTED_PROXIES", " 10.0.0.2 , 192.168.1.0/24,, ")
+
+	cfg, _, err := Load()
+	if err != nil {
+		t.Fatalf("Load() unexpected error: %v", err)
+	}
+
+	want := []string{"10.0.0.2", "192.168.1.0/24"}
+	if len(cfg.Auth.TrustedProxies) != len(want) {
+		t.Fatalf("Expected %v, got %v", want, cfg.Auth.TrustedProxies)
+	}
+	for i := range want {
+		if cfg.Auth.TrustedProxies[i] != want[i] {
+			t.Errorf("Expected %v, got %v", want, cfg.Auth.TrustedProxies)
+		}
+	}
+}

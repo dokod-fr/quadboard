@@ -32,6 +32,9 @@ type AuthConfig struct {
 	SecretKey string      `yaml:"secret_key"` // key to sign the session cookie HMAC
 	Secure    bool        `yaml:"secure"`     // Be careful when setting this to false, as it will allow cookies to be sent over HTTP
 	OIDC      *OIDCConfig `yaml:"oidc"`
+	// IPs or CIDRs of the reverse proxies allowed to send Remote-User / Remote-Groups.
+	// Empty means these headers are never trusted.
+	TrustedProxies []string `yaml:"trusted_proxies"`
 }
 
 type OIDCConfig struct {

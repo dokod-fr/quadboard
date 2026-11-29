@@ -10,7 +10,8 @@ import (
 
 // AuthMiddleware gère à la fois l'authentification par en-têtes (Reverse Proxy / Authelia)
 // et l'authentification OIDC applicative en fallback.
-func AuthMiddleware(o *auth.OIDC) func(http.Handler) http.Handler {
+// Les en-têtes ne sont pris en compte que si la requête vient d'un proxy de confiance.
+func AuthMiddleware(o *auth.OIDC, trustedProxies TrustedProxies) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/login" || r.URL.Path == "/auth/callback" {
@@ -20,6 +21,14 @@ func AuthMiddleware(o *auth.OIDC) func(http.Handler) http.Handler {
 
 			// --- Use Authelia headers is already connected ---
 			username := r.Header.Get("Remote-User")
+			if username != "" && !trustedProxies.Contains(r.RemoteAddr) {
+				// Anyone reaching QuadBoard directly could otherwise pick any identity.
+				slog.Warn("Identity headers ignored: request does not come from a trusted proxy",
+					"ip", r.RemoteAddr,
+					"user", username,
+				)
+				username = ""
+			}
 			if username != "" {
 				groupsHeader := r.Header.Get("Remote-Groups")
 				var groups []string

@@ -24,6 +24,8 @@ func defaultConfig() Config {
 			SecretKey: "",
 			Secure:    true, // Default to true for security; can be overridden for testing purposes
 			OIDC:      nil,
+			// Identity headers are ignored unless proxies are explicitly listed
+			TrustedProxies: []string{},
 		},
 		UI: UIConfig{
 			ShowItSelf:             false, // Default, no show quadboard

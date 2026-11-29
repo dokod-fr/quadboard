@@ -39,6 +39,17 @@ http:
           - "Remote-Groups" # Maps to Groups (comma-separated)
 ```
 
+Then tell QuadBoard which addresses the reverse proxy connects from. Identity headers are only accepted when the TCP connection comes from one of these IPs or CIDRs; from any other address they are ignored and logged as a warning. The list is empty by default, so the headers are never trusted until you configure it:
+
+```yaml
+# config.yaml
+auth:
+  trusted_proxies:
+    - 10.89.0.0/24   # e.g. the Podman network shared with Traefik
+```
+
+Or `QUADBOARD_AUTH_TRUSTED_PROXIES=10.89.0.0/24`. Only the direct peer is checked: `X-Forwarded-For` is not used. Make sure QuadBoard cannot be reached on that network other than through the proxy, and that the proxy strips any `Remote-User` / `Remote-Groups` headers sent by clients.
+
 In QuadBoard, no further OIDC setup is needed. It will automatically detect these headers and authenticate the session.
 
 ### B. Setup for Autonomous OIDC (Authelia / Authentik / Keycloak)
