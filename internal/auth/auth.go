@@ -216,6 +216,17 @@ func (o *OIDC) CallbackHandler(w http.ResponseWriter, r *http.Request) {
 		MaxAge: -1,
 	})
 
+	// The provider reports a refusal (e.g. access_denied) instead of sending a code:
+	// handle it before the exchange, which would otherwise fail with a misleading 500.
+	if errCode := r.URL.Query().Get("error"); errCode != "" {
+		slog.Warn("OIDC authentication refused by the provider",
+			"error", errCode,
+			"description", r.URL.Query().Get("error_description"),
+		)
+		http.Error(w, "Authentication refused by the identity provider", http.StatusUnauthorized)
+		return
+	}
+
 	// Exchange the code for a token
 	code := r.URL.Query().Get("code")
 	oauth2Token, err := o.oauth2Config.Exchange(
@@ -225,16 +236,6 @@ func (o *OIDC) CallbackHandler(w http.ResponseWriter, r *http.Request) {
 	)
 	if err != nil {
 		http.Error(w, "Failed to exchange token", http.StatusInternalServerError)
-		return
-	}
-
-	if errCode := r.URL.Query().Get("error"); errCode != "" {
-		desc := r.URL.Query().Get("error_description")
-		slog.Error("OIDC authentication failed",
-			"error", errCode,
-			"description", desc,
-		)
-		http.Error(w, desc, http.StatusUnauthorized)
 		return
 	}
 
