@@ -33,7 +33,7 @@ providers:
       - /opt/quadboard/quadlets
 # Required if OIDC is enabled  
 auth:
-  secret_key: "your-strong-hmac-secret-key"
+  secret_key: "change-me-at-least-32-characters-long" # openssl rand -base64 32
   secure: true # Set to false for local HTTP testing
   oidc:
     issuer: "https://auth.example.com"
@@ -81,7 +81,7 @@ All environment variables start with the QUADBOARD_ prefix.
 
 | Variable                           | Description               | Default                |
 |------------------------------------|---------------------------|------------------------|	
-| QUADBOARD_AUTH_SECRET_KEY	         | Secret key used to sign the session cookie (HMAC).	| (Empty) |
+| QUADBOARD_AUTH_SECRET_KEY	         | Secret key used to sign the session cookie (HMAC). Required when OIDC is enabled: at least 32 characters, otherwise QuadBoard refuses to start. Generate one with `openssl rand -base64 32`.	| (Empty) |
 | QUADBOARD_AUTH_OIDC_ISSUER	       | The issuer URL of your OIDC provider (e.g., Authelia, Authentik). | (Empty - Auth disabled) |
 | QUADBOARD_AUTH_OIDC_CLIENT_ID	     | The Client ID configured in your OIDC provider.	| (Empty) |
 | QUADBOARD_AUTH_OIDC_CLIENT_SECRET	 | The Client Secret configured in your OIDC provider. |	(Empty) |
