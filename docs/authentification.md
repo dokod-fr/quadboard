@@ -16,7 +16,7 @@ If no trusted proxy headers are detected, and the oidc configuration is present,
 - **Optional**: If neither proxy headers nor OIDC configuration are present, QuadBoard runs without authentication. All resources are visible to everyone.
 - **Group Extraction**: Whether using headers or OIDC, QuadBoard extracts the user's `groups` (from the headers or the OIDC ID Token). These groups are used to filter resources based on Quadlet labels.
 
-- **Stateless Sessions** (for OIDC): For autonomous OIDC, QuadBoard does not use a database. Upon successful login, a session cookie is created containing the username and groups, signed with an HMAC (using the `secret_key` from the configuration) to prevent tampering.
+- **Stateless Sessions** (for OIDC): For autonomous OIDC, QuadBoard does not use a database. Upon successful login, a session cookie is created containing the username and groups, signed with an HMAC (using the `secret_key` from the configuration) to prevent tampering. The key must be at least 32 characters long, otherwise QuadBoard refuses to start; generate one with `openssl rand -base64 32`.
 
 ## Configuration
 
@@ -57,7 +57,7 @@ Provide these details to QuadBoard via config.yaml or environment variables:
 ```yaml
 # config.yaml
 auth:
-  secret_key: "a-very-strong-random-key-to-sign-cookies"
+  secret_key: "a-very-strong-random-key-to-sign-cookies" # at least 32 characters
   oidc:
     issuer: "https://auth.dokod.fr"
     client_id: "quadboard"

@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -43,7 +44,7 @@ func TestNewOIDC(t *testing.T) {
 		"test-client",
 		"test-secret",
 		"http://localhost/callback",
-		"test-secret-key",
+		testSecretKey,
 		true,
 	)
 
@@ -53,6 +54,27 @@ func TestNewOIDC(t *testing.T) {
 
 	if o == nil {
 		t.Fatal("Expected OIDC instance, got nil")
+	}
+}
+
+// testSecretKey is exactly MinSecretKeyLength characters long.
+const testSecretKey = "test-secret-key-0123456789abcdef"
+
+func TestNewOIDCRejectsWeakSecretKey(t *testing.T) {
+	// No mock server: the key must be rejected before any network call.
+	for _, key := range []string{"", "short", testSecretKey[:MinSecretKeyLength-1]} {
+		_, err := NewOIDC(
+			context.Background(),
+			"http://127.0.0.1:0",
+			"test-client",
+			"test-secret",
+			"http://localhost/callback",
+			key,
+			true,
+		)
+		if !errors.Is(err, ErrSecretKeyTooShort) {
+			t.Errorf("NewOIDC() with a %d-character key: expected ErrSecretKeyTooShort, got %v", len(key), err)
+		}
 	}
 }
 

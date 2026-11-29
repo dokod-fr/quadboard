@@ -34,7 +34,20 @@ type Session struct {
 	Source   string   `json:"source"`
 }
 
+// MinSecretKeyLength is the minimum length, in bytes, of the key signing session cookies.
+// 32 bytes matches the output size of HMAC-SHA256.
+const MinSecretKeyLength = 32
+
+// ErrSecretKeyTooShort is returned when the session signing key is empty or too short:
+// anyone could otherwise forge a valid session cookie.
+var ErrSecretKeyTooShort = fmt.Errorf("auth.secret_key must be at least %d characters long (generate one with: openssl rand -base64 32)", MinSecretKeyLength)
+
 func NewOIDC(ctx context.Context, issuer, clientID, clientSecret, baseURL, secretKey string, secure bool) (*OIDC, error) {
+	// Checked first so that a misconfiguration fails fast, without waiting for the provider.
+	if len(secretKey) < MinSecretKeyLength {
+		return nil, ErrSecretKeyTooShort
+	}
+
 	provider, err := createProvider(ctx, issuer)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create OIDC provider: %w", err)

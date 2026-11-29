@@ -6,7 +6,7 @@ logging:
 #    paths:
 #      - /etc/containers/systemd
 auth:
-  secret_key: "local-dev-secret-key"
+  secret_key: "local-dev-secret-key-do-not-use-in-prod"
   secure: false
   oidc:
     issuer: "http://domain.local:8080/realms/quadboard"
