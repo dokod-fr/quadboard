@@ -44,9 +44,12 @@ func NewRouter(catalog *app.Catalog, oidc *auth.OIDC, trustedProxies middleware.
 		r.Get("/auth/callback", oidc.CallbackHandler)
 	}
 
-		// Protected routes.
-		r.Group(func(r chi.Router) {
+	// Routes declared once: protected by the AuthMiddleware when OIDC is configured,
+	// public otherwise.
+	r.Group(func(r chi.Router) {
+		if oidc != nil {
 			r.Use(middleware.AuthMiddleware(oidc, trustedProxies))
+		}
 
 		// UI routes
 		r.Get("/", homeHandler.Serve)
