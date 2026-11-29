@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"io/fs"
 	"log/slog"
 	"net/http"
 
@@ -14,7 +15,7 @@ func NewHomeHandler() *HomeHandler {
 }
 
 func (h *HomeHandler) Serve(w http.ResponseWriter, r *http.Request) {
-	indexBytes, err := view.FS().ReadFile("index.html")
+	indexBytes, err := fs.ReadFile(view.FS(), "index.html")
 	if err != nil {
 		slog.Error("Failed to read index.html", "error", err)
 		serveErrorPage(w, http.StatusInternalServerError, "Failed to load index page.")
@@ -22,6 +23,8 @@ func (h *HomeHandler) Serve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	// index.html names the hashed JS and CSS of the current build: always revalidate it.
+	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(indexBytes)
 }

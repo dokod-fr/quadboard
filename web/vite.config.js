@@ -6,14 +6,17 @@ export default defineConfig({
   build: {
     target: 'esnext',
     cssMinify: 'lightningcss',
-    outDir: '../internal/http/view',
-    emptyOutDir: false,
+    // Dedicated directory, emptied on each build so that old hashed files do not pile up.
+    // web/public/.gitkeep is copied back into it to keep it in Git (go:embed needs it).
+    outDir: '../internal/http/view/dist',
+    emptyOutDir: true,
     rollupOptions: {
       output: {
-        entryFileNames: 'assets/js/app.min.js',
+        // Hashed names: the server caches /assets/js and /assets/css as immutable
+        entryFileNames: 'assets/js/app-[hash].js',
         // Lucide icons are loaded on demand, one hashed chunk each
         chunkFileNames: 'assets/js/chunks/[name]-[hash].js',
-        assetFileNames: 'assets/css/style.min.css'
+        assetFileNames: 'assets/[ext]/[name]-[hash][extname]'
       }
     }
   },

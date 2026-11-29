@@ -1,8 +1,8 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="internal/http/view/assets/img/quadboard-bw.svg">
-    <source media="(prefers-color-scheme: light)" srcset="internal/http/view/assets/img/quadboard-color.svg">
-    <img alt="QuadBoard Logo" src="internal/http/view/assets/img/quadboard-color.svg" width="200">
+    <source media="(prefers-color-scheme: dark)" srcset="web/public/assets/img/quadboard-bw.svg">
+    <source media="(prefers-color-scheme: light)" srcset="web/public/assets/img/quadboard-color.svg">
+    <img alt="QuadBoard Logo" src="web/public/assets/img/quadboard-color.svg" width="200">
   </picture>
 </p>
 

@@ -31,8 +31,11 @@ coverage.out
 *_templ.go
 
 # Web
-internal/http/view/assets/*
-!internal/http/view/assets/**/.gitkeep
+# Vite build output: only .gitkeep is versioned (go:embed needs the directory).
+# The directory is re-included first, since "dist/" above ignores it entirely.
+!internal/http/view/dist/
+internal/http/view/dist/*
+!internal/http/view/dist/.gitkeep
 node_modules/
 
 # Nix
