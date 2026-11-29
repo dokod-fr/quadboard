@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"golang.org/x/oauth2"
 )
 
 // startMockOIDC crée un faux serveur OIDC qui répond à la découverte
@@ -172,5 +174,36 @@ func TestSetSessionCookieSignsExpiry(t *testing.T) {
 	want := time.Now().Add(SessionDuration).Unix()
 	if session.ExpiresAt < want-5 || session.ExpiresAt > want+5 {
 		t.Errorf("Expected ExpiresAt around %d, got %d", want, session.ExpiresAt)
+	}
+}
+
+func TestCallbackHandlerProviderError(t *testing.T) {
+	exchanged := false
+	tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		exchanged = true
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer tokenServer.Close()
+
+	o := &OIDC{
+		oauth2Config: &oauth2.Config{
+			ClientID: "test-client",
+			Endpoint: oauth2.Endpoint{TokenURL: tokenServer.URL},
+		},
+		secretKey: []byte("test-secret-key"),
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/auth/callback?state=abc&error=access_denied&error_description=User+denied", nil)
+	req.AddCookie(&http.Cookie{Name: "quadboard_state", Value: "abc"})
+	req.AddCookie(&http.Cookie{Name: "quadboard_pkce_verifier", Value: "verifier"})
+	rec := httptest.NewRecorder()
+
+	o.CallbackHandler(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("Expected status 401, got %d", rec.Code)
+	}
+	if exchanged {
+		t.Error("The code must not be exchanged when the provider returned an error")
 	}
 }
