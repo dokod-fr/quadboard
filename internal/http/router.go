@@ -35,45 +35,36 @@ func NewRouter(catalog *app.Catalog, oidc *auth.OIDC, trustedProxies middleware.
 	// --- Protected routes ---
 	homeHandler := handlers.NewHomeHandler()
 	catalogHandler := handlers.NewCatalogHandler(catalog, config)
+	refreshHandler := handlers.NewRefreshHandler(catalog, catalogHandler, handlers.DefaultRefreshCooldown)
 	meHandler := handlers.NewMeHandler(config)
 
 	if oidc != nil {
 		// This route is only used for OIDC login and callback, so we don't need to protect it with the AuthMiddleware
 		r.Get("/login", oidc.LoginHandler)
 		r.Get("/auth/callback", oidc.CallbackHandler)
+	}
 
-		// Protected routes.
-		r.Group(func(r chi.Router) {
+	// Routes declared once: protected by the AuthMiddleware when OIDC is configured,
+	// public otherwise.
+	r.Group(func(r chi.Router) {
+		if oidc != nil {
 			r.Use(middleware.AuthMiddleware(oidc, trustedProxies))
+		}
 
-			// UI routes
-			r.Get("/", homeHandler.Serve)
-
-			// --- API routes ---
-			r.Route("/api/v1", func(r chi.Router) {
-				r.Get("/catalog", catalogHandler.Serve)
-				r.Get("/me", meHandler.Serve)
-				// TODO: API serve
-				// r.Post("/token", api.CreateToken)
-				// r.Get("/resources", api.ListResources)
-				// r.Post("/resources/{id}/start", api.StartResource)
-			})
-
-		})
-	} else {
-		// Fallback to no authentication, all routes are public
+		// UI routes
 		r.Get("/", homeHandler.Serve)
 
 		// --- API routes ---
 		r.Route("/api/v1", func(r chi.Router) {
 			r.Get("/catalog", catalogHandler.Serve)
+			r.Post("/catalog/refresh", refreshHandler.Serve)
 			r.Get("/me", meHandler.Serve)
 			// TODO: API serve
 			// r.Post("/token", api.CreateToken)
 			// r.Get("/resources", api.ListResources)
 			// r.Post("/resources/{id}/start", api.StartResource)
 		})
-	}
+	})
 
 	return r
 }

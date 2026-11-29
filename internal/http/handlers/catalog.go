@@ -32,58 +32,13 @@ func NewCatalogHandler(c *app.Catalog, cfg *config.Config) *CatalogHandler {
 
 func (h *CatalogHandler) Serve(w http.ResponseWriter, r *http.Request) {
 	rawResources := h.catalog.Resources()
-	userGroups := []string{}
-
-	// Get user groups only if OIDC is activated
-	if h.config.Auth.OIDC != nil {
-		if session, ok := auth.SessionFromContext(r.Context()); ok {
-			userGroups = session.Groups
-		}
-	}
+	groups := h.userGroups(r)
 
 	viewResources := make([]ResourceView, 0, len(rawResources))
-
 	for _, res := range rawResources {
-		// 1. Mapping du libellé
-		displayName := res.Group
-		if displayName == "" {
-			displayName = "Default"
+		if view, ok := h.view(res, groups); ok {
+			viewResources = append(viewResources, view)
 		}
-		if label, ok := h.config.UI.GroupLabels[res.Group]; ok {
-			displayName = label
-		}
-
-		// Check right: No group or no authen means public
-		isAuthorized := true
-		if h.config.Auth.OIDC != nil && res.Group != "" {
-			isAuthorized = contains(userGroups, res.Group)
-		}
-
-		if h.config.UI.HideUnauthorizedGroups && !isAuthorized {
-			continue
-		}
-
-		// Show it self or not
-		isQuadboard := strings.EqualFold(res.Name, "quadboard") || strings.Contains(strings.ToLower(res.Name), "quadboard")
-		if isQuadboard && !h.config.UI.ShowItSelf {
-			continue
-		}
-
-		// The UI only greys out restricted resources: do not leak their URL,
-		// description or metadata to users who may not access them.
-		if !isAuthorized {
-			res = domain.Resource{
-				ID:    res.ID,
-				Name:  res.Name,
-				Group: res.Group,
-			}
-		}
-
-		viewResources = append(viewResources, ResourceView{
-			Resource:    res,
-			Authorized:  isAuthorized,
-			DisplayName: displayName,
-		})
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -93,6 +48,60 @@ func (h *CatalogHandler) Serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to encode catalog", http.StatusInternalServerError)
 		return
 	}
+}
+
+// userGroups returns the groups of the authenticated user, only if OIDC is activated.
+func (h *CatalogHandler) userGroups(r *http.Request) []string {
+	if h.config.Auth.OIDC != nil {
+		if session, ok := auth.SessionFromContext(r.Context()); ok {
+			return session.Groups
+		}
+	}
+	return []string{}
+}
+
+// view returns what the user may see of res, and false when res must not be listed at all.
+func (h *CatalogHandler) view(res domain.Resource, groups []string) (ResourceView, bool) {
+	// 1. Mapping du libellé
+	displayName := res.Group
+	if displayName == "" {
+		displayName = "Default"
+	}
+	if label, ok := h.config.UI.GroupLabels[res.Group]; ok {
+		displayName = label
+	}
+
+	// Check right: No group or no authen means public
+	isAuthorized := true
+	if h.config.Auth.OIDC != nil && res.Group != "" {
+		isAuthorized = contains(groups, res.Group)
+	}
+
+	if h.config.UI.HideUnauthorizedGroups && !isAuthorized {
+		return ResourceView{}, false
+	}
+
+	// Show it self or not
+	isQuadboard := strings.EqualFold(res.Name, "quadboard") || strings.Contains(strings.ToLower(res.Name), "quadboard")
+	if isQuadboard && !h.config.UI.ShowItSelf {
+		return ResourceView{}, false
+	}
+
+	// The UI only greys out restricted resources: do not leak their URL,
+	// description or metadata to users who may not access them.
+	if !isAuthorized {
+		res = domain.Resource{
+			ID:    res.ID,
+			Name:  res.Name,
+			Group: res.Group,
+		}
+	}
+
+	return ResourceView{
+		Resource:    res,
+		Authorized:  isAuthorized,
+		DisplayName: displayName,
+	}, true
 }
 
 /* ---- Helper ---- */

@@ -81,7 +81,7 @@ All environment variables start with the QUADBOARD_ prefix.
 
 | Variable                      | Description               | Default                |
 |-------------------------------|---------------------------|------------------------|	
-| QUADBOARD_REFRESH_INTERVAL | Seconds between two scans of the Quadlet directories, so that added, changed or removed Quadlets show up without restarting QuadBoard. `0` disables periodic scans. | `30` |
+| QUADBOARD_REFRESH_INTERVAL | Seconds between two scans of the Quadlet directories, so that added, changed or removed Quadlets show up without restarting QuadBoard. `0` disables periodic scans. A scan can also be triggered with `POST /api/v1/catalog/refresh` (at most once every 10 seconds). | `30` |
 | QUADBOARD_QUADLET_PATHS	      | Comma-separated list of directories to scan for Quadlet files.	| /etc/containers/systemd/, ~/.config/containers/systemd/ |
 | QUADBOARD_QUADLET_GUESS_LOGOS | Set to `false` to stop guessing logos from container images on `cdn.simpleicons.org` (e.g. offline hosts). No request is then made to this site. | `true` |
   
