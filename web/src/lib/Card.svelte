@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { Lock, Box, ExternalLink } from "@lucide/svelte";
+	import type { Component } from "svelte";
+	import { loadIcon } from "./icons";
 
 	let { app, groupName, onGroupFilter } = $props();
 
-	const icons: Record<string, any> = { lock: Lock, box: Box };
 
 	function handleLogoError(e: Event) {
 		const target = e.target as HTMLImageElement;
@@ -13,8 +14,21 @@
 		}
 	}
 
-	const iconKey = $derived((app.Icon as string) || "box");
-	const DynIcon = $derived(icons[iconKey] || Box);
+	// Box until the icon named by quadboard.icon is loaded, and when it does not exist.
+	let DynIcon = $state<Component<any>>(Box);
+	$effect(() => {
+		const label = (app.Icon as string) || "";
+		let current = true;
+		DynIcon = Box;
+		if (label) {
+			loadIcon(label).then((icon) => {
+				if (current && icon) DynIcon = icon;
+			});
+		}
+		return () => {
+			current = false;
+		};
+	});
 
 	function handleBadgeClick(e: MouseEvent) {
 		e.preventDefault();

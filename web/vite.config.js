@@ -11,6 +11,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         entryFileNames: 'assets/js/app.min.js',
+        // Lucide icons are loaded on demand, one hashed chunk each
+        chunkFileNames: 'assets/js/chunks/[name]-[hash].js',
         assetFileNames: 'assets/css/style.min.css'
       }
     }

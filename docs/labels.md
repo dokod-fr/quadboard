@@ -27,6 +27,7 @@ A short description of the service displayed on the card.
 ### `quadboard.icon`
 Specifies the name of a [Lucide icon](https://lucide.dev/icons/) to display on the card.
 *   **If omitted:** QuadBoard checks for `quadboard.logo`. If neither is found, a default `box` icon is used.
+*   **Name:** any icon name from [lucide.dev/icons](https://lucide.dev/icons/), as shown there (`cloud-upload`); `CloudUpload` is accepted too. An unknown name falls back to the `box` icon.
 *   **Example:** `Label="quadboard.icon=cloud"` (This will render the cloud icon).
 
 ### `quadboard.logo`
