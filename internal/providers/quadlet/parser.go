@@ -1,25 +1,43 @@
 package quadlet
 
 import (
+	"log/slog"
 	"strings"
 
 	"github.com/dokod-fr/quadboard/internal/providers/quadlet/unitfile"
 )
 
+// Parse reads every loaded file. A file that cannot be read is logged and
+// removed from the model, so that it does not prevent the others from showing.
 func Parse(model *Model) error {
-	for i := range model.Pods {
-		if err := parsePod(&model.Pods[i]); err != nil {
-			return err
+	pods := model.Pods[:0]
+	for _, pod := range model.Pods {
+		if err := parsePod(&pod); err != nil {
+			logParseError(pod.Path, err)
+			continue
 		}
+		pods = append(pods, pod)
 	}
+	model.Pods = pods
 
-	for i := range model.Containers {
-		if err := parseContainer(&model.Containers[i]); err != nil {
-			return err
+	containers := model.Containers[:0]
+	for _, container := range model.Containers {
+		if err := parseContainer(&container); err != nil {
+			logParseError(container.Path, err)
+			continue
 		}
+		containers = append(containers, container)
 	}
+	model.Containers = containers
 
 	return nil
+}
+
+func logParseError(path string, err error) {
+	slog.Warn("Quadlet file could not be parsed, ignored",
+		slog.String("path", path),
+		slog.Any("error", err),
+	)
 }
 
 func parsePod(p *Pod) error {
