@@ -69,6 +69,16 @@ func (h *CatalogHandler) Serve(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
+		// The UI only greys out restricted resources: do not leak their URL,
+		// description or metadata to users who may not access them.
+		if !isAuthorized {
+			res = domain.Resource{
+				ID:    res.ID,
+				Name:  res.Name,
+				Group: res.Group,
+			}
+		}
+
 		viewResources = append(viewResources, ResourceView{
 			Resource:    res,
 			Authorized:  isAuthorized,
