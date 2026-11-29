@@ -54,8 +54,9 @@ L'autorisation se fait dans `handlers/catalog.go` : `quadboard.group` doit figur
 ### Frontend
 
 - Les sources actives sont dans `web/` (Svelte 5 avec runes, Vite, icônes Lucide). Les appels à l'API passent par `web/src/lib/api.ts`, qui gère le 401. L'interface interroge le catalogue toutes les 30 s quand l'onglet est visible.
-- Vite écrit dans `internal/http/view`, embarqué par `go:embed`. `index.html` y est versionné mais généré : modifier `web/index.html`. Le JS et le CSS produits sont ignorés par Git, donc un `go build` sur un clone frais compile mais sert une page vide.
-- Les noms des fichiers produits sont fixes (`app.min.js`, `style.min.css`) alors que `/assets/*` est servi avec un cache `immutable` d'un an.
+- Vite écrit dans `internal/http/view/dist` (vidé à chaque build), embarqué par `go:embed all:dist`. Seul `dist/.gitkeep` est versionné (recopié depuis `web/public/.gitkeep`) : un `go build` sur un clone frais compile, mais `/` répond 500 tant que le frontend n'est pas construit. Modifier `web/index.html`, jamais le fichier généré.
+- Le JS et le CSS ont une empreinte dans leur nom et sont servis en cache `immutable` ; `index.html` et les images (noms fixes, `web/public/assets/img`) sont en `no-cache`.
+- `quadboard.icon` accepte toute icône Lucide : `web/src/lib/icons.ts` charge à la demande la table `icon-registry.ts` (un fichier par icône, environ 56 Ko compressés pour la table), puis seulement les icônes utilisées.
 - `internal/web/src` est l'ancien frontend pré-Svelte, qui n'est plus compilé.
 - L'API sérialise `domain.Resource` sans tags JSON : le frontend lit des champs en PascalCase (`app.Name`, `app.Group`). Renommer un champ Go casse l'UI.
 
