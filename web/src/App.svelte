@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from "svelte";
+	import { onMount, onDestroy } from "svelte";
 	import Header from "./lib/Header.svelte";
 	import Card from "./lib/Card.svelte";
 	import { SearchX, PackageOpen, TriangleAlert } from "@lucide/svelte";
@@ -12,6 +12,24 @@
 	let isGrouped = $state(false);
 	let username = $state("");
 	let activeGroupFilter = $state<string | null>(null);
+	let refreshing = $state(false);
+	let notice = $state("");
+	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+	// Same pace as the default server scan: polling faster would not show anything new.
+	const POLL_INTERVAL_MS = 30_000;
+	let pollTimer: ReturnType<typeof setInterval> | undefined;
+
+	function showNotice(message: string) {
+		notice = message;
+		clearTimeout(noticeTimer);
+		noticeTimer = setTimeout(() => (notice = ""), 6000);
+	}
+
+	// plural(2, "ajout") gives "2 ajouts"; the plural form is given when it is not just "+s".
+	function plural(n: number, singular: string, pluralForm = singular + "s") {
+		return `${n} ${n > 1 ? pluralForm : singular}`;
+	}
 
 	async function fetchCatalog(): Promise<any[]> {
 		const res = await api("/api/v1/catalog");
@@ -30,6 +48,72 @@
 			status = "error";
 		}
 	}
+
+	// Replaces the resources without going back to the skeletons: search,
+	// grouping and group filter are separate state and stay as they are.
+	async function updateCatalog() {
+		const previous = new Set(resources.map((r) => r.ID));
+		const next = await fetchCatalog();
+		resources = next;
+		status = "ready";
+		return next.filter((r) => !previous.has(r.ID)).length;
+	}
+
+	async function poll() {
+		if (document.visibilityState !== "visible" || status === "loading") return;
+		try {
+			const added = await updateCatalog();
+			if (added > 0) showNotice(plural(added, "nouvelle application", "nouvelles applications"));
+		} catch (e) {
+			// Keep the current catalog: the next poll will try again.
+			if (!(e instanceof SessionExpiredError)) console.warn("Catalog poll failed", e);
+		}
+	}
+
+	function onVisibilityChange() {
+		// Catch up as soon as the tab is shown again.
+		if (document.visibilityState === "visible") poll();
+	}
+
+	async function refresh() {
+		if (refreshing) return;
+		refreshing = true;
+		try {
+			const res = await api("/api/v1/catalog/refresh", { method: "POST" });
+			if (res.status === 429) {
+				const wait = res.headers.get("Retry-After");
+				showNotice(`Catalogue déjà rafraîchi, réessayez dans ${wait || "quelques"} s.`);
+				return;
+			}
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+			const diff = await res.json();
+			await updateCatalog();
+			const changes = [
+				diff.added && plural(diff.added, "ajout"),
+				diff.updated && plural(diff.updated, "modification"),
+				diff.removed && plural(diff.removed, "suppression"),
+			].filter(Boolean);
+			showNotice(changes.length ? changes.join(", ") : "Catalogue à jour");
+		} catch (e) {
+			if (e instanceof SessionExpiredError) return;
+			console.error(e);
+			showNotice("Échec du rafraîchissement");
+		} finally {
+			refreshing = false;
+		}
+	}
+
+	onMount(() => {
+		pollTimer = setInterval(poll, POLL_INTERVAL_MS);
+		document.addEventListener("visibilitychange", onVisibilityChange);
+	});
+
+	onDestroy(() => {
+		clearInterval(pollTimer);
+		clearTimeout(noticeTimer);
+		document.removeEventListener("visibilitychange", onVisibilityChange);
+	});
 
 	onMount(async () => {
 		// 1. Récupération des infos utilisateur et config
@@ -73,7 +157,11 @@
 </script>
 
 <!-- On passe username en prop au Header -->
-<Header bind:searchTerm bind:isGrouped {username} />
+<Header bind:searchTerm bind:isGrouped {username} {refreshing} onRefresh={refresh} />
+
+{#if notice}
+	<div class="notice" role="status">{notice}</div>
+{/if}
 
 <main class="container">
 	{#if status === "loading"}
@@ -236,6 +324,20 @@
 		}
 	}
 
+	.notice {
+		position: fixed;
+		bottom: 1.5rem;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 20;
+		background-color: var(--card-bg);
+		color: var(--text-color);
+		border: 1px solid var(--border-color);
+		border-radius: 8px;
+		box-shadow: var(--shadow);
+		padding: 0.6rem 1rem;
+		font-size: 0.9rem;
+	}
 	.retry {
 		background: none;
 		border: 1px solid var(--border-color);

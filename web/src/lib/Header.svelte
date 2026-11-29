@@ -1,7 +1,13 @@
 <script lang="ts">
-  import { Search, Group, SunMoon, CircleUser } from '@lucide/svelte';
+  import { Search, Group, SunMoon, CircleUser, RefreshCw } from '@lucide/svelte';
 
-  let { searchTerm = $bindable(''), isGrouped = $bindable(false), username = '' } = $props();
+  let {
+    searchTerm = $bindable(''),
+    isGrouped = $bindable(false),
+    username = '',
+    refreshing = false,
+    onRefresh = () => {},
+  } = $props();
 
   let html = document.documentElement;
   let currentTheme = $state(localStorage.getItem('quadboard-theme') || 'light');
@@ -53,6 +59,10 @@
     
     <button class="btn-icon" class:active={isGrouped} onclick={() => isGrouped = !isGrouped} aria-label="Toggle grouping">
       <Group size={20} />
+    </button>
+
+    <button class="btn-icon" class:spinning={refreshing} onclick={onRefresh} disabled={refreshing} aria-label="Refresh catalog" title="Refresh catalog">
+      <RefreshCw size={20} />
     </button>
 
     <button class="btn-icon" onclick={toggleTheme} aria-label="Toggle theme">
@@ -145,6 +155,9 @@
     display: flex; align-items: center; justify-content: center; transition: background-color 0.2s;
   }
   .btn-icon:hover { background-color: var(--input-bg); }
+  .btn-icon:disabled { cursor: wait; opacity: 0.7; }
+  .btn-icon.spinning :global(svg) { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   .btn-icon.active { background-color: var(--primary-color); border-color: var(--primary-color); color: white; }
   
   .user-profile { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; font-weight: 500; color: var(--text-muted); }
