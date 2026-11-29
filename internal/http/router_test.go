@@ -28,8 +28,8 @@ func TestRouterRefreshRoute(t *testing.T) {
 		wantStatus int
 	}{
 		{"without OIDC: public", nil, &config.Config{}, false, http.StatusOK},
-		// The zero OIDC value is enough: without a session cookie, the middleware redirects to /login.
-		{"with OIDC, not logged in", &auth.OIDC{}, withOIDC, false, http.StatusFound},
+		// The zero OIDC value is enough: without a session cookie, API calls get a 401.
+		{"with OIDC, not logged in", &auth.OIDC{}, withOIDC, false, http.StatusUnauthorized},
 		{"with OIDC, trusted proxy headers", &auth.OIDC{}, withOIDC, true, http.StatusOK},
 	}
 

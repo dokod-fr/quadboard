@@ -39,7 +39,7 @@ func AuthMiddleware(o *auth.OIDC, trustedProxies TrustedProxies) func(http.Handl
 					}
 				}
 
-				slog.Info("Authentification successed via reverse-proxy (headers)",
+				slog.Debug("Authentification successed via reverse-proxy (headers)",
 					"user", username,
 					"groups", groups,
 				)
@@ -59,7 +59,7 @@ func AuthMiddleware(o *auth.OIDC, trustedProxies TrustedProxies) func(http.Handl
 			if o != nil {
 				session, err := o.GetSessionFromRequest(r)
 				if err == nil {
-					slog.Info("Authentification successed via local session OIDC",
+					slog.Debug("Authentification successed via local session OIDC",
 						"user", session.Username,
 					)
 					session.Source = "oidc"
@@ -68,19 +68,15 @@ func AuthMiddleware(o *auth.OIDC, trustedProxies TrustedProxies) func(http.Handl
 					return
 				}
 
+				// API calls (fetch) cannot follow a redirect to the identity provider:
+				// they get a 401 and the UI sends the browser to /login itself.
+				if strings.HasPrefix(r.URL.Path, "/api/") || strings.Contains(r.Header.Get("Accept"), "application/json") {
+					slog.Debug("OIDC session expired or missing on API call", "path", r.URL.Path, "error", err)
+					http.Error(w, "Unauthorized: session expired or missing", http.StatusUnauthorized)
+					return
+				}
+
 				slog.Info("OIDC session expired or missing, redirection to /login", "error", err)
-
-				if r.Header.Get("HX-Request") == "true" {
-					w.Header().Set("HX-Redirect", "/login")
-					w.WriteHeader(http.StatusUnauthorized)
-					return
-				}
-
-				if r.Header.Get("Accept") == "application/json" {
-					w.WriteHeader(http.StatusUnauthorized)
-					return
-				}
-
 				http.Redirect(w, r, "/login", http.StatusFound)
 				return
 			}

@@ -3,6 +3,7 @@
 	import Header from "./lib/Header.svelte";
 	import Card from "./lib/Card.svelte";
 	import { SearchX } from "@lucide/svelte";
+	import { api } from "./lib/api";
 
 	let resources = $state([] as any[]);
 	let searchTerm = $state("");
@@ -13,7 +14,7 @@
 	onMount(async () => {
 		try {
 			// 1. Récupération des infos utilisateur et config
-			const meRes = await fetch("/api/v1/me");
+			const meRes = await api("/api/v1/me");
 			if (meRes.ok) {
 				const meData = await meRes.json();
 				username = meData.username || "";
@@ -21,7 +22,7 @@
 			}
 
 			// 2. Récupération du catalogue
-			const res = await fetch("/api/v1/catalog");
+			const res = await api("/api/v1/catalog");
 			resources = await res.json();
 		} catch (e) {
 			console.error(e);
