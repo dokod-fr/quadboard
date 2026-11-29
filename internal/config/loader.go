@@ -131,6 +131,15 @@ func applyEnvVars(cfg *Config) {
 	if val, ok := os.LookupEnv("QUADBOARD_AUTH_SECRET_KEY"); ok {
 		cfg.Auth.SecretKey = val
 	}
+	if val, ok := os.LookupEnv("QUADBOARD_AUTH_TRUSTED_PROXIES"); ok {
+		proxies := []string{}
+		for _, p := range strings.Split(val, ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				proxies = append(proxies, p)
+			}
+		}
+		cfg.Auth.TrustedProxies = proxies
+	}
 	if val, ok := os.LookupEnv("QUADBOARD_AUTH_SECURE"); ok {
 		if secure, err := strconv.ParseBool(val); err == nil {
 			cfg.Auth.Secure = secure

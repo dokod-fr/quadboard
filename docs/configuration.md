@@ -35,6 +35,10 @@ providers:
 auth:
   secret_key: "change-me-at-least-32-characters-long" # openssl rand -base64 32
   secure: true # Set to false for local HTTP testing
+  # Reverse proxies allowed to send Remote-User / Remote-Groups (IPs or CIDRs).
+  # Empty (default): these headers are ignored.
+  trusted_proxies:
+    - 10.89.0.0/24
   oidc:
     issuer: "https://auth.example.com"
     client_id: "quadboard"
@@ -85,6 +89,7 @@ All environment variables start with the QUADBOARD_ prefix.
 | QUADBOARD_AUTH_OIDC_ISSUER	       | The issuer URL of your OIDC provider (e.g., Authelia, Authentik). | (Empty - Auth disabled) |
 | QUADBOARD_AUTH_OIDC_CLIENT_ID	     | The Client ID configured in your OIDC provider.	| (Empty) |
 | QUADBOARD_AUTH_OIDC_CLIENT_SECRET	 | The Client Secret configured in your OIDC provider. |	(Empty) |
+| QUADBOARD_AUTH_TRUSTED_PROXIES | Comma-separated IPs or CIDRs of the reverse proxies allowed to send the `Remote-User` / `Remote-Groups` headers (e.g., `10.89.0.0/24,192.168.1.10`). Headers from any other address are ignored. QuadBoard refuses to start if an entry is invalid. | (Empty - headers ignored) |
 | QUADBOARD_AUTH_SECURE | Set to false to allow session cookies over plain HTTP (for local dev only). | true |
 
 ### UI Configuration

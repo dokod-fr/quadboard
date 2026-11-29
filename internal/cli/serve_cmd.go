@@ -9,6 +9,7 @@ import (
 	"github.com/dokod-fr/quadboard/internal/auth"
 	"github.com/dokod-fr/quadboard/internal/config"
 	"github.com/dokod-fr/quadboard/internal/http"
+	"github.com/dokod-fr/quadboard/internal/http/middleware"
 	"github.com/dokod-fr/quadboard/internal/logging"
 	"github.com/dokod-fr/quadboard/internal/providers/quadlet"
 	"github.com/spf13/cobra"
@@ -81,7 +82,15 @@ func Run(cmd *cobra.Command, args []string) error {
 		slog.Info("Authentication disabled. All resources will be visible.")
 	}
 
-	router := http.NewRouter(catalog, oidcInstance, &cfg)
+	trustedProxies, err := middleware.ParseTrustedProxies(cfg.Auth.TrustedProxies)
+	if err != nil {
+		return fmt.Errorf("invalid auth.trusted_proxies: %w", err)
+	}
+	if len(trustedProxies) > 0 {
+		slog.Info("Identity headers accepted from trusted proxies", slog.Any("trusted_proxies", cfg.Auth.TrustedProxies))
+	}
+
+	router := http.NewRouter(catalog, oidcInstance, trustedProxies, &cfg)
 
 	server := http.NewServer(cfg, router)
 
