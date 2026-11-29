@@ -11,7 +11,13 @@
 	let searchTerm = $state("");
 	let isGrouped = $state(false);
 	let username = $state("");
-	let activeGroupFilter = $state<string | null>(null);
+	// The filter holds the technical group (app.Group, "" for none) and its label:
+	// with group_labels, the label shown on the badge differs from the group.
+	let activeGroupFilter = $state<{ group: string; label: string } | null>(null);
+
+	function filterByGroup(group: string, label: string) {
+		activeGroupFilter = { group, label };
+	}
 	let refreshing = $state(false);
 	let notice = $state("");
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -151,7 +157,7 @@
 
 	let displayResources = $derived(
 		activeGroupFilter
-			? filtered.filter((app) => (app.Group || "Default") === activeGroupFilter)
+			? filtered.filter((app) => (app.Group || "") === activeGroupFilter!.group)
 			: filtered,
 	);
 </script>
@@ -201,7 +207,7 @@
 	{:else}
 		{#if activeGroupFilter}
 			<div class="filter-banner">
-				<span>Filtre actif : <strong>{activeGroupFilter}</strong></span>
+				<span>Filtre actif : <strong>{activeGroupFilter.label}</strong></span>
 				<button onclick={() => (activeGroupFilter = null)}
 					>Effacer le filtre</button
 				>
@@ -215,7 +221,7 @@
           <div class="card-grid">
             {#each grouped[groupName] as app}
               <!-- Ajout de : string -->
-              <Card {app} {groupName} onGroupFilter={(g: string) => activeGroupFilter = g} />
+              <Card {app} {groupName} onGroupFilter={filterByGroup} />
             {/each}
           </div>
         </section>
@@ -224,7 +230,7 @@
       <div class="card-grid">
         {#each displayResources as app}
           <!-- Ajout de : string -->
-          <Card {app} groupName={app.DisplayName || app.Group || 'Default'} onGroupFilter={(g: string) => activeGroupFilter = g} />
+          <Card {app} groupName={app.DisplayName || app.Group || 'Default'} onGroupFilter={filterByGroup} />
         {/each}
       </div>
     {/if}

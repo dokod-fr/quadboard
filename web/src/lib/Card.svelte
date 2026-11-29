@@ -19,7 +19,7 @@
 	function handleBadgeClick(e: MouseEvent) {
 		e.preventDefault();
 		e.stopPropagation();
-		onGroupFilter(groupName);
+		onGroupFilter(app.Group || "", groupName);
 	}
 </script>
 
@@ -111,6 +111,10 @@
 	.card.disabled {
 		opacity: 0.6;
 		pointer-events: none;
+	}
+	/* The card itself is inert, but its group badge still filters. */
+	.card.disabled .card-group-badge {
+		pointer-events: auto;
 	}
 
 	.card-header {
