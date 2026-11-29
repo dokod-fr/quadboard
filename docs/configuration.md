@@ -31,6 +31,9 @@ providers:
     paths:
       - /etc/containers/systemd/
       - /opt/quadboard/quadlets
+    # Guess a logo from the container image on cdn.simpleicons.org
+    # when neither quadboard.icon nor quadboard.logo is set
+    guess_logos: true
 # Required if OIDC is enabled  
 auth:
   secret_key: "change-me-at-least-32-characters-long" # openssl rand -base64 32
@@ -77,6 +80,7 @@ All environment variables start with the QUADBOARD_ prefix.
 | Variable                      | Description               | Default                |
 |-------------------------------|---------------------------|------------------------|	
 | QUADBOARD_QUADLET_PATHS	      | Comma-separated list of directories to scan for Quadlet files.	| /etc/containers/systemd/, ~/.config/containers/systemd/ |
+| QUADBOARD_QUADLET_GUESS_LOGOS | Set to `false` to stop guessing logos from container images on `cdn.simpleicons.org` (e.g. offline hosts). No request is then made to this site. | `true` |
   
 
 > Note: When using QUADBOARD_QUADLET_PATHS, it completely replaces the default paths and the YAML configuration paths.

@@ -26,6 +26,8 @@ type ProvidersConfig struct {
 
 type QuadletConfig struct {
 	Paths []string `yaml:"paths"`
+	// GuessLogos looks up on cdn.simpleicons.org a logo for resources without icon nor logo.
+	GuessLogos bool `yaml:"guess_logos"`
 }
 
 type AuthConfig struct {

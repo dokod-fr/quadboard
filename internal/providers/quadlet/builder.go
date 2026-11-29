@@ -1,26 +1,16 @@
 package quadlet
 
 import (
-	"fmt"
+	"context"
 	"log/slog"
-	"net/http"
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
-	"time"
 
-	"github.com/dokod-fr/quadboard/internal/config"
 	"github.com/dokod-fr/quadboard/internal/domain"
 )
 
 var traefikHostRegex = regexp.MustCompile("Host\\(`([^`]+)`\\)")
-
-// --- Logo cache SimpleIcons ---
-var (
-	simpleIconsCache = make(map[string]bool)
-	cacheMutex       sync.Mutex
-)
 
 /*
  * ==== Utility functions =======
@@ -36,56 +26,15 @@ func shouldIgnore(name string, labels map[string]string) bool {
 	return false
 }
 
-func guessLogoFromImage(image string) string {
-	if image == "" {
-		return ""
-	}
-
-	baseImage := strings.Split(image, ":")[0]
-	parts := strings.Split(baseImage, "/")
-	appName := parts[len(parts)-1]
-
-	generics := map[string]bool{
-		"server": true, "app": true, "web": true, "api": true,
-		"latest": true, "cli": true, "core": true, "main": true,
-	}
-	if generics[appName] && len(parts) > 1 {
-		appName = parts[len(parts)-2]
-	}
-	appName = strings.ToLower(appName)
-
-	cacheMutex.Lock()
-	isValid, exists := simpleIconsCache[appName]
-	cacheMutex.Unlock()
-
-	if !exists {
-		url := fmt.Sprintf("https://cdn.simpleicons.org/%s", appName)
-		client := http.Client{Timeout: 3 * time.Second}
-		resp, err := client.Head(url)
-
-		if err == nil {
-			resp.Body.Close()
-			isValid = resp.StatusCode == http.StatusOK
-		} else {
-			isValid = false
-		}
-
-		cacheMutex.Lock()
-		simpleIconsCache[appName] = isValid
-		cacheMutex.Unlock()
-	}
-
-	if isValid {
-		return fmt.Sprintf("https://cdn.simpleicons.org/%s", appName)
-	}
-
-	return ""
-}
-
 /* ======= End utility functions ======== */
 
-func Build(model *Model, cfg *config.QuadletConfig) ([]domain.Resource, error) {
+// Build turns the parsed model into resources. When a resource has neither icon
+// nor logo, its logo is guessed from the container images through logos, after
+// the scan and in parallel; a nil resolver disables the guess.
+func Build(model *Model, logos LogoResolver) ([]domain.Resource, error) {
 	resources := make(map[string]*domain.Resource)
+	// Images to guess a logo from, per resource ID, in file order.
+	images := make(map[string][]string)
 
 	// Resources are keyed by file name: Pod= refers to the .pod file, not to PodName=,
 	// and ContainerName= is optional.
@@ -114,7 +63,7 @@ func Build(model *Model, cfg *config.QuadletConfig) ([]domain.Resource, error) {
 		// Description comes from pod first
 		res.Description = pod.Description
 
-		enrichResource(res, pod.Labels, "")
+		enrichResource(res, pod.Labels)
 
 		add(pod.Filename, pod.Path, res)
 	}
@@ -134,9 +83,10 @@ func Build(model *Model, cfg *config.QuadletConfig) ([]domain.Resource, error) {
 				Health: domain.HealthUnknown,
 			}
 			res.Description = container.Description
-			enrichResource(res, container.Labels, container.Image)
+			enrichResource(res, container.Labels)
 
 			add(container.Filename, container.Path, res)
+			images[container.Filename] = append(images[container.Filename], container.Image)
 			continue
 		}
 
@@ -154,13 +104,11 @@ func Build(model *Model, cfg *config.QuadletConfig) ([]domain.Resource, error) {
 			podRes.Description = container.Description
 		}
 
-		img := ""
-		if podRes.Logo == "" && podRes.Icon == "" {
-			img = container.Image
-		}
-
-		enrichResource(podRes, container.Labels, img)
+		enrichResource(podRes, container.Labels)
+		images[container.Pod] = append(images[container.Pod], container.Image)
 	}
+
+	guessLogos(resources, images, logos)
 
 	list := make([]domain.Resource, 0, len(resources))
 	for _, resource := range resources {
@@ -174,8 +122,44 @@ func Build(model *Model, cfg *config.QuadletConfig) ([]domain.Resource, error) {
 	return list, nil
 }
 
+// guessLogos gives a logo to resources without icon nor logo: the first image
+// of the resource for which the resolver knows a logo wins.
+func guessLogos(resources map[string]*domain.Resource, images map[string][]string, logos LogoResolver) {
+	if logos == nil {
+		return
+	}
+
+	var names []string
+	seen := make(map[string]bool)
+	for id, res := range resources {
+		if res.Icon != "" || res.Logo != "" {
+			continue
+		}
+		for _, image := range images[id] {
+			if name := logoName(image); name != "" && !seen[name] {
+				seen[name] = true
+				names = append(names, name)
+			}
+		}
+	}
+
+	found := resolveLogos(context.Background(), logos, names)
+
+	for id, res := range resources {
+		if res.Icon != "" || res.Logo != "" {
+			continue
+		}
+		for _, image := range images[id] {
+			if url, ok := found[logoName(image)]; ok {
+				res.Logo = url
+				break
+			}
+		}
+	}
+}
+
 // Use Quadboard labels (first class citizen)
-func enrichResource(res *domain.Resource, labels map[string]string, image string) {
+func enrichResource(res *domain.Resource, labels map[string]string) {
 	// 1. Group
 	if val, ok := labels["quadboard.group"]; ok {
 		res.Group = val
@@ -186,13 +170,9 @@ func enrichResource(res *domain.Resource, labels map[string]string, image string
 		res.Icon = val
 	}
 
-	// 3. Logo (Quadboard > Auto-guess via SimpleIcons)
+	// 3. Logo (Quadboard label; otherwise guessed from the image in guessLogos)
 	if val, ok := labels["quadboard.logo"]; ok {
 		res.Logo = val
-	} else if res.Icon == "" && res.Logo == "" {
-		if guessedLogo := guessLogoFromImage(image); guessedLogo != "" {
-			res.Logo = guessedLogo
-		}
 	}
 
 	// 4. Description

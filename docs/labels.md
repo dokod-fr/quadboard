@@ -32,6 +32,7 @@ Specifies the name of a [Lucide icon](https://lucide.dev/icons/) to display on t
 ### `quadboard.logo`
 Specifies a direct URL to an image (PNG, SVG, etc.) to use as the card's logo.
 *   **If omitted:** QuadBoard checks for `quadboard.icon`.
+*   **If omitted:** when `quadboard.icon` is not set either, QuadBoard guesses a logo from the container image name on [Simple Icons](https://simpleicons.org) (e.g. `docker.io/library/nextcloud` gives `https://cdn.simpleicons.org/nextcloud`). Disable it with `providers.quadlet.guess_logos: false` or `QUADBOARD_QUADLET_GUESS_LOGOS=false`.
 *   **Note:** `quadboard.logo` and `quadboard.icon` are mutually exclusive in the UI, but `quadboard.logo` takes precedence if both are present.
 *   **Example:** `Label="quadboard.logo=https://raw.githubusercontent.com/amir20/dozzle/master/assets/logo.svg"`
 

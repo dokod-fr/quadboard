@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/dokod-fr/quadboard/internal/config"
 	"github.com/dokod-fr/quadboard/internal/domain"
 )
 
@@ -19,7 +18,7 @@ func TestBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resources, err := Build(model, &config.QuadletConfig{})
+	resources, err := Build(model, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +72,7 @@ func TestBuildIdentifiesByFilename(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resources, err := Build(model, &config.QuadletConfig{})
+	resources, err := Build(model, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -91,6 +91,11 @@ func applyEnvVars(cfg *Config) {
 		}
 		cfg.Providers.Quadlet.Paths = paths
 	}
+	if val, ok := os.LookupEnv("QUADBOARD_QUADLET_GUESS_LOGOS"); ok {
+		if guess, err := strconv.ParseBool(val); err == nil {
+			cfg.Providers.Quadlet.GuessLogos = guess
+		}
+	}
 
 	// --- UI --- //
 	if val, ok := os.LookupEnv("QUADBOARD_UI_SHOW_ITSELF"); ok {

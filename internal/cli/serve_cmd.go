@@ -47,9 +47,17 @@ func Run(cmd *cobra.Command, args []string) error {
 		slog.Int("write_timeout", cfg.Server.WriteTimeout))
 	slog.Info("Quadlet provider initialized", slog.Any("paths", cfg.Providers.Quadlet.Paths))
 
+	// nil disables the logo guess: no request is made to cdn.simpleicons.org
+	var logos quadlet.LogoResolver
+	if cfg.Providers.Quadlet.GuessLogos {
+		logos = quadlet.NewSimpleIconsResolver()
+	} else {
+		slog.Info("Logo guessing disabled")
+	}
+
 	// Initialize provider registry with Quadlet provider for now
 	providerRegistry := app.NewProviderRegistry(
-		quadlet.New(cfg.Providers.Quadlet.Paths...),
+		quadlet.New(logos, cfg.Providers.Quadlet.Paths...),
 	)
 
 	catalog := app.NewCatalog(providerRegistry)

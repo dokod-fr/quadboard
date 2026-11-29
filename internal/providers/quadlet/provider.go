@@ -1,18 +1,20 @@
 package quadlet
 
 import (
-	"github.com/dokod-fr/quadboard/internal/config"
 	"github.com/dokod-fr/quadboard/internal/domain"
 )
 
 type Provider struct {
 	paths []string
-	cfg   config.QuadletConfig
+	logos LogoResolver
 }
 
-func New(paths ...string) *Provider {
+// New creates a Quadlet provider scanning paths. logos guesses the logo of
+// resources without icon nor logo; nil disables it.
+func New(logos LogoResolver, paths ...string) *Provider {
 	return &Provider{
 		paths: paths,
+		logos: logos,
 	}
 }
 
@@ -26,5 +28,5 @@ func (p *Provider) Resources() ([]domain.Resource, error) {
 		return nil, err
 	}
 
-	return Build(model, &p.cfg)
+	return Build(model, p.logos)
 }
