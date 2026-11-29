@@ -14,7 +14,7 @@ L'outillage (Go, Task, golangci-lint, gofumpt, Node) vient de `nix develop`. Tas
 (cd web && npm ci)   # prérequis de task build : il n'installe pas les dépendances npm
 task build           # frontend (Vite) puis binaire ./bin/quadboard, version injectée par ldflags
 task run             # build + serve
-task test            # go test ./...
+task test            # go test ./...  (les tests du catalogue sont à lancer aussi avec -race)
 task fmt             # gofmt + gofumpt
 task lint            # golangci-lint
 task docker-run      # image + environnement compose avec Keycloak (examples/docker-compose)
@@ -32,27 +32,28 @@ La CI exécute `gofmt -l`, `go vet`, `go test` et `go build` ; elle ne construit
 Flux : `internal/cli/serve_cmd.go` (assemblage) → `app.ProviderRegistry` (agrège les `domain.Provider`) → `app.Catalog` (cache mémoire) → `internal/http` (API JSON) → SPA Svelte.
 
 - **`internal/domain`** : `Resource` est le concept central, indépendant de son origine et de sa présentation (ADR 002). Un provider produit des `Resource` et jamais de HTML ; l'UI ignore comment elles ont été découvertes.
-- **`internal/app.Catalog`** : `Refresh()` n'est appelé qu'une fois, au démarrage. Un Quadlet ajouté ensuite n'apparaît qu'après redémarrage.
-- **`internal/providers/quadlet`** : pipeline `Load` (parcours des répertoires, ignore drop-ins, templates `@.` et liens cassés) → `Parse` (lecture via `unitfile`) → `Build` (création des `Resource`).
-- **`internal/http`** : routeur chi. Public : `/health`, `/version`, `/assets/*`. Protégé si OIDC est actif : `/`, `/api/v1/catalog`, `/api/v1/me`. Les routes protégées sont déclarées deux fois dans `router.go` (avec et sans OIDC) : toute nouvelle route doit être ajoutée aux deux branches.
+- **`internal/app.Catalog`** : `Refresh()` est sérialisé, garde le catalogue précédent en cas d'erreur et renvoie un `Diff` (ajouts, modifications, suppressions par `ID`). `Status()` donne la version (incrémentée seulement si le catalogue change) et la date du dernier scan. `Watch` relance un scan toutes les `providers.refresh_interval` secondes (30 par défaut, 0 pour désactiver). `serve` s'arrête proprement sur SIGINT/SIGTERM.
+- **`app.ProviderRegistry`** : un provider en échec est journalisé et ignoré ; une erreur n'est renvoyée que si tous échouent.
+- **`internal/providers/quadlet`** : pipeline `Load` (parcours des répertoires, ignore drop-ins, templates `@.` et liens cassés) → `Parse` (lecture via `unitfile`) → `Build` (création des `Resource`). Un fichier illisible est journalisé et écarté sans bloquer les autres.
+- **`internal/http`** : routeur chi. Public : `/health`, `/version`, `/assets/*`. Protégé si OIDC est actif : `/`, `/api/v1/catalog`, `POST /api/v1/catalog/refresh` (un appel toutes les 10 s, 429 sinon), `/api/v1/me`. Les routes protégées sont déclarées une seule fois, dans un groupe où `AuthMiddleware` n'est monté que si OIDC est configuré : sans OIDC, tout doit rester public (`TestRouterRefreshRoute` le vérifie).
 - **`internal/config`** : priorité variables d'environnement > YAML > défauts. Une option nouvelle touche `config.go`, `defaults.go`, `applyEnvVars` dans `loader.go` et `docs/configuration.md`. En cas d'erreur de fichier ou de YAML, `serve` avertit et continue, mais les variables d'environnement ne sont alors pas appliquées.
 
 ### Construction des ressources Quadlet
 
 - Un pod donne une ressource ; un conteneur sans pod aussi. Un conteneur rattaché à un pod enrichit la ressource du pod.
-- Les ressources sont indexées par `PodName=` / `ContainerName=`, pas par nom de fichier. La directive `Pod=` (moins `.pod`) doit donc égaler le `PodName=`, sinon le conteneur est ignoré. Sans `ContainerName=`, le nom est vide et les entrées s'écrasent.
+- Les ressources sont identifiées par le nom de fichier sans extension (`Filename`, qui devient `Resource.ID`), comme le fait Quadlet : `Pod=` désigne le fichier `.pod`. `PodName=` / `ContainerName=` ne servent qu'à l'affichage (`Name`), avec repli sur le nom de fichier. Un pod introuvable ou un nom de fichier en double est journalisé.
 - Métadonnées : labels `quadboard.*` en priorité, puis repli : la description d'`[Unit]` passe avant les labels OCI/Podman, et l'URL vient de la règle Traefik `Host(...)`. Voir `docs/labels.md`.
-- Sans icône ni logo, `guessLogoFromImage` fait une requête HEAD vers `cdn.simpleicons.org` (résultat mis en cache) : `Build` et ses tests peuvent donc accéder au réseau.
+- Sans icône ni logo, le logo est deviné à partir de l'image par un `LogoResolver` injecté (`SimpleIconsResolver` : requêtes HEAD vers `cdn.simpleicons.org`, 8 en parallèle, après le scan ; seules les réponses 200/4xx sont mises en cache). `Build(model, nil)` désactive la devinette : les tests passent `nil` ou un faux résolveur et n'accèdent pas au réseau. Option `providers.quadlet.guess_logos`.
 
 ### Authentification
 
-`middleware.AuthMiddleware` accepte d'abord les en-têtes `Remote-User` / `Remote-Groups` (reverse proxy Authelia), sans vérifier leur provenance, puis une session OIDC (cookie signé HMAC, sans état serveur). Ce middleware n'est monté que si OIDC est configuré : contrairement à `docs/authentification.md`, les en-têtes seuls ne suffisent pas.
+`middleware.AuthMiddleware` accepte d'abord les en-têtes `Remote-User` / `Remote-Groups` (reverse proxy Authelia), seulement si la connexion vient d'une adresse de `auth.trusted_proxies` (vide par défaut ; `X-Forwarded-For` est ignoré), puis une session OIDC. La session est un cookie signé HMAC, sans état serveur, avec une expiration signée de 24 h ; `auth.secret_key` doit faire au moins 32 caractères, sinon `serve` refuse de démarrer. Sans session, `/api/*` reçoit 401 (l'UI renvoie alors vers `/login`) et les pages sont redirigées vers `/login`. Ce middleware n'est monté que si OIDC est configuré : contrairement à `docs/authentification.md`, les en-têtes seuls ne suffisent pas.
 
-L'autorisation se fait dans `handlers/catalog.go` : `quadboard.group` doit figurer parmi les groupes de l'utilisateur. Une ressource non autorisée est renvoyée avec `Authorized: false` (grisée par l'UI), sauf si `hide_unauthorized_groups` est actif. Le conteneur QuadBoard lui-même est masqué, sauf option YAML `show_self` (le README indique `show_itself` à tort).
+L'autorisation se fait dans `handlers/catalog.go` : `quadboard.group` doit figurer parmi les groupes de l'utilisateur. Une ressource non autorisée est renvoyée avec `Authorized: false` et réduite à `ID`, `Name` et `Group` (grisée par l'UI), sauf si `hide_unauthorized_groups` la masque. La règle est dans `CatalogHandler.view`, réutilisée par la route de rafraîchissement pour ne compter que ce que l'utilisateur peut voir. Le conteneur QuadBoard lui-même est masqué, sauf option YAML `show_self` (le README indique `show_itself` à tort).
 
 ### Frontend
 
-- Les sources actives sont dans `web/` (Svelte 5 avec runes, Vite, icônes Lucide).
+- Les sources actives sont dans `web/` (Svelte 5 avec runes, Vite, icônes Lucide). Les appels à l'API passent par `web/src/lib/api.ts`, qui gère le 401. L'interface interroge le catalogue toutes les 30 s quand l'onglet est visible.
 - Vite écrit dans `internal/http/view`, embarqué par `go:embed`. `index.html` y est versionné mais généré : modifier `web/index.html`. Le JS et le CSS produits sont ignorés par Git, donc un `go build` sur un clone frais compile mais sert une page vide.
 - Les noms des fichiers produits sont fixes (`app.min.js`, `style.min.css`) alors que `/assets/*` est servi avec un cache `immutable` d'un an.
 - `internal/web/src` est l'ancien frontend pré-Svelte, qui n'est plus compilé.
