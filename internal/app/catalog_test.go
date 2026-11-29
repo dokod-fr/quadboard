@@ -1,11 +1,13 @@
 package app_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"sort"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/dokod-fr/quadboard/internal/app"
 	"github.com/dokod-fr/quadboard/internal/domain"
@@ -201,5 +203,39 @@ func TestCatalog_ConcurrentRefresh(t *testing.T) {
 
 	if catalog.Status().Version != 1 {
 		t.Errorf("Expected a single change, got version %d", catalog.Status().Version)
+	}
+}
+
+func TestCatalog_WatchPicksUpChangesAndStops(t *testing.T) {
+	provider := &switchableProvider{}
+	provider.set([]domain.Resource{{ID: "a"}}, nil)
+	catalog := app.NewCatalog(app.NewProviderRegistry(provider))
+	if _, err := catalog.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		catalog.Watch(ctx, 10*time.Millisecond)
+		close(done)
+	}()
+
+	provider.set([]domain.Resource{{ID: "a"}, {ID: "b"}}, nil)
+
+	deadline := time.After(2 * time.Second)
+	for len(catalog.Resources()) != 2 {
+		select {
+		case <-deadline:
+			t.Fatal("The added resource was not picked up by the periodic scan")
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Watch did not return after cancellation")
 	}
 }

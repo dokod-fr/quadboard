@@ -4,6 +4,11 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
+	"os/signal"
+	"sync"
+	"syscall"
+	"time"
 
 	"github.com/dokod-fr/quadboard/internal/app"
 	"github.com/dokod-fr/quadboard/internal/auth"
@@ -22,6 +27,10 @@ var serveCmd = &cobra.Command{
 }
 
 func Run(cmd *cobra.Command, args []string) error {
+	// Cancelled on SIGINT / SIGTERM (Ctrl+C, systemctl stop, podman stop)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	cfg, configPath, errCfg := config.Load()
 
 	logger := logging.New(cfg.Logging.Level, cfg.Logging.Format)
@@ -75,7 +84,7 @@ func Run(cmd *cobra.Command, args []string) error {
 		slog.Info("Initializing OIDC authentication", "issuer", cfg.Auth.OIDC.Issuer)
 		var err error
 		oidcInstance, err = auth.NewOIDC(
-			context.Background(),
+			ctx,
 			cfg.Auth.OIDC.Issuer,
 			cfg.Auth.OIDC.ClientID,
 			cfg.Auth.OIDC.ClientSecret,
@@ -102,7 +111,30 @@ func Run(cmd *cobra.Command, args []string) error {
 
 	server := http.NewServer(cfg, router)
 
-	return server.Run()
+	// Periodic scans, so that added, changed or removed Quadlets show up without restart
+	var watcher sync.WaitGroup
+	if interval := cfg.Providers.RefreshInterval; interval > 0 {
+		slog.Info("Periodic catalog refresh enabled", slog.Int("interval_seconds", interval))
+		watcher.Add(1)
+		go func() {
+			defer watcher.Done()
+			catalog.Watch(ctx, time.Duration(interval)*time.Second)
+		}()
+	} else {
+		slog.Info("Periodic catalog refresh disabled: restart QuadBoard to see Quadlet changes")
+	}
+
+	err = server.Run(ctx)
+
+	// Also stop the watcher when the server failed on its own, then wait for
+	// the scan in progress so that none is left running.
+	stop()
+	watcher.Wait()
+
+	if err == nil {
+		slog.Info("QuadBoard stopped")
+	}
+	return err
 }
 
 func init() {

@@ -16,6 +16,7 @@ func defaultConfig() Config {
 			Format: "text",
 		},
 		Providers: ProvidersConfig{
+			RefreshInterval: 30,
 			Quadlet: QuadletConfig{
 				Paths:      quadletPaths,
 				GuessLogos: true,

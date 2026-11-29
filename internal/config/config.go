@@ -21,7 +21,9 @@ type LoggingConfig struct {
 }
 
 type ProvidersConfig struct {
-	Quadlet QuadletConfig `yaml:"quadlet"`
+	// RefreshInterval is the delay between two scans, in seconds. 0 disables periodic scans.
+	RefreshInterval int           `yaml:"refresh_interval"`
+	Quadlet         QuadletConfig `yaml:"quadlet"`
 }
 
 type QuadletConfig struct {

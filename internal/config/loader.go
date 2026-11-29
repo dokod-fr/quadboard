@@ -84,6 +84,11 @@ func applyEnvVars(cfg *Config) {
 		cfg.Logging.Format = val
 	}
 
+	if val, ok := os.LookupEnv("QUADBOARD_REFRESH_INTERVAL"); ok {
+		if seconds, err := strconv.Atoi(val); err == nil {
+			cfg.Providers.RefreshInterval = seconds
+		}
+	}
 	if val, ok := os.LookupEnv("QUADBOARD_QUADLET_PATHS"); ok {
 		paths := strings.Split(val, ",")
 		for i := range paths {

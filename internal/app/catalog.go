@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"log/slog"
 	"reflect"
 	"sync"
 	"time"
@@ -123,4 +125,32 @@ func diffResources(before, after []domain.Resource) Diff {
 	}
 
 	return diff
+}
+
+// Watch refreshes the catalog every interval until ctx is cancelled.
+// It returns once the scan in progress, if any, has finished.
+func (c *Catalog) Watch(ctx context.Context, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			diff, err := c.Refresh()
+			if err != nil {
+				slog.Warn("Catalog refresh failed, previous catalog kept", slog.Any("error", err))
+				continue
+			}
+			if !diff.Empty() {
+				slog.Info("Catalog updated",
+					slog.Int("added", len(diff.Added)),
+					slog.Int("updated", len(diff.Updated)),
+					slog.Int("removed", len(diff.Removed)),
+					slog.Uint64("version", c.Status().Version),
+				)
+			}
+		}
+	}
 }

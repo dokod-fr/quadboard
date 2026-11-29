@@ -25,22 +25,38 @@ func NewServer(cfg config.Config, handler http.Handler) *Server {
 	}
 }
 
-func (s *Server) Run() error {
+// Run serves HTTP until ctx is cancelled, then shuts down gracefully,
+// letting in-flight requests finish for up to 5 seconds.
+func (s *Server) Run(ctx context.Context) error {
 	slog.Info("Starting HTTP server", slog.String("address", s.server.Addr))
 
-	err := s.server.ListenAndServe()
-	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- s.server.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errCh:
+		// The server stopped by itself, e.g. the address is already in use.
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case <-ctx.Done():
+	}
+
+	slog.Info("Stopping HTTP server")
+
+	// ctx is already cancelled: the shutdown needs its own deadline.
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if err := s.server.Shutdown(shutdownCtx); err != nil {
+		return err
+	}
+	if err := <-errCh; err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 
 	return nil
-}
-
-func (s *Server) Shutdown(ctx context.Context) error {
-	slog.Info("stopping HTTP server")
-
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-
-	return s.server.Shutdown(ctx)
 }
