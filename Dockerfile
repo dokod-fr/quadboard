@@ -2,7 +2,7 @@
 # stage 1: Builder
 FROM golang:1.26-alpine AS builder
 
-# Install dependencies to build (Task, Templ, Node.js pour Vite/Svelte)
+# Install dependencies to build (Task, Node.js for Vite/Svelte)
 RUN apk add --no-cache nodejs npm \
     && go install github.com/go-task/task/v3/cmd/task@latest 
     
@@ -13,8 +13,8 @@ COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 
 # Cache Node modules pour le frontend Svelte
-COPY web/package.json web/package-lock.json* ./web/
-RUN cd web && npm install
+COPY web/package.json web/package-lock.json ./web/
+RUN cd web && npm ci
 
 # Copy the rest of the source code
 COPY . .

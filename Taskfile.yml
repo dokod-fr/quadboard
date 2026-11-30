@@ -16,22 +16,31 @@ vars:
   DATE:
     sh: echo "${DATE:-$(date -u +"%Y-%m-%dT%H:%M:%SZ")}"
 
+  # docker when installed, podman otherwise; CONTAINER_ENGINE=podman forces it
+  CONTAINER_ENGINE:
+    sh: echo "${CONTAINER_ENGINE:-$(command -v docker >/dev/null 2>&1 && echo docker || echo podman)}"
+
 tasks:
   default:
     desc: Show available tasks
     cmds:
       - task --list
 
+  npm-install:
+    desc: Install frontend dependencies from the lockfile
+    dir: web
+    # Skipped while node_modules exists and is newer than package.json and the lockfile
+    status:
+      - test node_modules/.package-lock.json -nt package-lock.json
+      - test node_modules/.package-lock.json -nt package.json
+    cmds:
+      - npm ci
+
   build-frontend:
     desc: Build Svelte frontend for production
+    deps: [npm-install]
     cmds:
       - cd web && npm run build
-
-      
-  build-frontend-dev:
-    desc: Run Vite dev server (hot reload)
-    cmds:
-      - cd web && npm run dev
 
   build:
     desc: Build QuadBoard
@@ -96,16 +105,15 @@ tasks:
   clean:
     desc: Clean build artifacts
     cmds:
-      - rm -rf {{.BIN_DIR}}
-      - find . -name "*_templ.go" -delete
-      - rm -f {{.JS_MIN}} {{.CSS_MIN}}
+      - rm -rf {{.BIN_DIR}} coverage.out
 
   check:
     desc: Run all verification tasks
-    deps:
-      - fmt
-      - lint
-      - test
+    # In sequence: as deps, fmt would rewrite files while lint and test read them
+    cmds:
+      - task: fmt
+      - task: lint
+      - task: test
 
   dev:
     desc: Run Go backend only (use with dev-frontend in another terminal)
@@ -114,16 +122,17 @@ tasks:
 
   dev-frontend:
     desc: Run Vite dev server (hot reload)
+    deps: [npm-install]
     cmds:
       - cd web && npm run dev
 
   docker-build:
-    desc: Build the Docker image using BuildKit
+    desc: Build the container image (docker, or podman when docker is missing)
     env:
       DOCKER_BUILDKIT: "1"
     cmds:
       - >
-        docker build
+        {{.CONTAINER_ENGINE}} build
         --build-arg VERSION={{.VERSION}}
         --build-arg COMMIT={{.COMMIT}}
         --build-arg DATE={{.DATE}}
@@ -135,9 +144,9 @@ tasks:
     deps:
       - docker-build
     cmds:
-      - docker compose -f examples/docker-compose/docker-compose.yml up -d
+      - "{{.CONTAINER_ENGINE}} compose -f examples/docker-compose/docker-compose.yml up -d"
 
   docker-stop:
     desc: Stop the compose development environment
     cmds:
-      - docker compose -f examples/docker-compose/docker-compose.yml down
+      - "{{.CONTAINER_ENGINE}} compose -f examples/docker-compose/docker-compose.yml down"

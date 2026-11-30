@@ -11,14 +11,13 @@ QuadBoard est un portail d'applications sans configuration pour les Podman Quadl
 L'outillage (Go, Task, golangci-lint, gofumpt, Node) vient de `nix develop`. Task est le lanceur unique ; le `Makefile` ne fait que déléguer.
 
 ```bash
-(cd web && npm ci)   # prérequis de task build : il n'installe pas les dépendances npm
-task build           # frontend (Vite) puis binaire ./bin/quadboard, version injectée par ldflags
+task build           # npm ci (si le lockfile a changé), frontend (Vite) puis binaire ./bin/quadboard, version injectée par ldflags
                      # (VERSION, COMMIT, DATE de l'environnement priment sur Git : c'est ainsi que l'image Docker les reçoit)
 task run             # build + serve
 task test            # go test ./...  (les tests du catalogue sont à lancer aussi avec -race)
 task fmt             # gofmt + gofumpt
 task lint            # golangci-lint
-task docker-run      # image + environnement compose avec Keycloak (examples/docker-compose)
+task docker-run      # image + environnement compose avec Keycloak (examples/docker-compose) ; docker, sinon podman (CONTAINER_ENGINE pour forcer)
 
 # Un seul test
 go test ./internal/providers/quadlet -run '^TestBuild$' -v

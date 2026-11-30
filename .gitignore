@@ -27,9 +27,6 @@ bin/
 dist/
 coverage.out
 
-# Go - templates
-*_templ.go
-
 # Web
 # Vite build output: only .gitkeep is versioned (go:embed needs the directory).
 # The directory is re-included first, since "dist/" above ignores it entirely.
