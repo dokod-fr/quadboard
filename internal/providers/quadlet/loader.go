@@ -14,9 +14,10 @@ func Load(paths ...string) (*Model, error) {
 	model := &Model{}
 
 	for _, path := range paths {
-		// Check directory existence before continue
+		// Check directory existence before continue. Debug only: this runs at
+		// every refresh, and serve already reports missing directories once.
 		if _, err := os.Stat(path); os.IsNotExist(err) {
-			slog.Warn("Directory in configuration not found, ignored",
+			slog.Debug("Directory in configuration not found, ignored",
 				slog.String("path", path),
 			)
 			continue

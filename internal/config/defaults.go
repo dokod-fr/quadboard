@@ -1,8 +1,17 @@
 package config
 
+import (
+	"os"
+	"path/filepath"
+)
+
 func defaultConfig() Config {
 	quadletPaths := []string{
 		"/etc/containers/systemd/",
+	}
+	// Rootless Quadlets: $XDG_CONFIG_HOME/containers/systemd/, else ~/.config/containers/systemd/
+	if dir, err := os.UserConfigDir(); err == nil {
+		quadletPaths = append(quadletPaths, filepath.Join(dir, "containers", "systemd")+"/")
 	}
 
 	return Config{

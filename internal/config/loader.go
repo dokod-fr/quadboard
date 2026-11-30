@@ -35,11 +35,28 @@ func Load() (Config, string, error) {
 		return cfg, configPath, fmt.Errorf("invalid environment variable: %w", err)
 	}
 
+	for i, path := range cfg.Providers.Quadlet.Paths {
+		cfg.Providers.Quadlet.Paths[i] = expandHome(path)
+	}
+
 	if err := validate(cfg); err != nil {
 		return cfg, configPath, fmt.Errorf("invalid configuration: %w", err)
 	}
 
 	return cfg, configPath, nil
+}
+
+// expandHome replaces a leading "~" with the home directory, as the
+// documentation writes the rootless path ~/.config/containers/systemd/.
+func expandHome(path string) string {
+	if path != "~" && !strings.HasPrefix(path, "~/") {
+		return path
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return path
+	}
+	return filepath.Join(home, path[1:])
 }
 
 // resolveConfigPath determines which configuration file to use.

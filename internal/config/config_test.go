@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -36,9 +37,6 @@ func TestLoad(t *testing.T) {
 		}
 		if cfg.Logging.Level != "info" {
 			t.Errorf("Expected default level: info, got: %s", cfg.Logging.Level)
-		}
-		if len(cfg.Providers.Quadlet.Paths) != 1 {
-			t.Errorf("Expected 1 default paths, got: %v", cfg.Providers.Quadlet.Paths)
 		}
 	})
 
@@ -314,4 +312,60 @@ auth:
 			t.Errorf("Expected client_id from the environment, got %q", cfg.Auth.OIDC.ClientID)
 		}
 	})
+}
+
+func TestDefaultQuadletPaths(t *testing.T) {
+	t.Setenv("QUADBOARD_CONFIG_FILE", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("HOME", "/home/alice")
+
+	cfg, _, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"/etc/containers/systemd/", "/home/alice/.config/containers/systemd/"}
+	if !slices.Equal(cfg.Providers.Quadlet.Paths, want) {
+		t.Errorf("Expected %v, got %v", want, cfg.Providers.Quadlet.Paths)
+	}
+
+	t.Setenv("XDG_CONFIG_HOME", "/srv/config")
+	cfg, _, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Providers.Quadlet.Paths[1]; got != "/srv/config/containers/systemd/" {
+		t.Errorf("Expected XDG_CONFIG_HOME to be honoured, got %q", got)
+	}
+}
+
+func TestQuadletPathsExpandHome(t *testing.T) {
+	t.Setenv("HOME", "/home/alice")
+	writeConfig(t, `
+providers:
+  quadlet:
+    paths:
+      - ~/.config/containers/systemd/
+      - /etc/containers/systemd/
+`)
+	t.Setenv("QUADBOARD_QUADLET_PATHS", "")
+	os.Unsetenv("QUADBOARD_QUADLET_PATHS")
+
+	cfg, _, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"/home/alice/.config/containers/systemd", "/etc/containers/systemd/"}
+	if !slices.Equal(cfg.Providers.Quadlet.Paths, want) {
+		t.Errorf("Expected %v, got %v", want, cfg.Providers.Quadlet.Paths)
+	}
+
+	t.Setenv("QUADBOARD_QUADLET_PATHS", "~/quadlets, ~other/x")
+	cfg, _, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = []string{"/home/alice/quadlets", "~other/x"}
+	if !slices.Equal(cfg.Providers.Quadlet.Paths, want) {
+		t.Errorf("Expected %v, got %v", want, cfg.Providers.Quadlet.Paths)
+	}
 }

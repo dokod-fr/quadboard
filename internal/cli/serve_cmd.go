@@ -57,6 +57,7 @@ func Run(cmd *cobra.Command, args []string) error {
 		slog.Int("read_timeout", cfg.Server.ReadTimeout),
 		slog.Int("write_timeout", cfg.Server.WriteTimeout))
 	slog.Info("Quadlet provider initialized", slog.Any("paths", cfg.Providers.Quadlet.Paths))
+	reportMissingDirs(cfg.Providers.Quadlet.Paths)
 
 	// nil disables the logo guess: no request is made to cdn.simpleicons.org
 	var logos quadlet.LogoResolver
@@ -137,6 +138,28 @@ func Run(cmd *cobra.Command, args []string) error {
 		slog.Info("QuadBoard stopped")
 	}
 	return err
+}
+
+// reportMissingDirs logs once the Quadlet directories that do not exist:
+// they are skipped silently at each scan, and picked up once created.
+// The rootless default is often absent, so this only warns when no
+// directory at all can be scanned.
+func reportMissingDirs(paths []string) {
+	var missing []string
+	for _, path := range paths {
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			missing = append(missing, path)
+		}
+	}
+	switch {
+	case len(missing) == 0:
+	case len(missing) == len(paths):
+		slog.Warn("No Quadlet directory found: the catalog stays empty until one is created",
+			slog.Any("paths", missing))
+	default:
+		slog.Info("Quadlet directories not found, scanned again at each refresh",
+			slog.Any("paths", missing))
+	}
 }
 
 func init() {
