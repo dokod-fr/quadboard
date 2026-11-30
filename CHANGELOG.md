@@ -1,5 +1,53 @@
 # Changelog
 
+## [3.0.0](https://github.com/dokod-fr/quadboard/compare/v2.2.1...v3.0.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **config:** QuadBoard no longer starts when the configuration file is unreadable or invalid, when an environment variable has a malformed value, or when an oidc block lacks issuer, client_id or base_url. Such an oidc block used to silently disable authentication.
+* **auth:** identity headers are ignored unless the reverse proxy address is listed in auth.trusted_proxies, which is empty by default. Deployments behind Authelia forward auth must set this option.
+* **auth:** identity headers are ignored unless the reverse proxy address is listed in auth.trusted_proxies, which is empty by default. Deployments behind Authelia forward auth must set this option.
+* **auth:** identity headers are ignored unless the reverse proxy address is listed in auth.trusted_proxies, which is empty by default. Deployments behind Authelia forward auth must set this option.
+* **auth:** identity headers are ignored unless the reverse proxy address is listed in auth.trusted_proxies, which is empty by default. Deployments behind Authelia forward auth must set this option.
+* **auth:** identity headers are ignored unless the reverse proxy address is listed in auth.trusted_proxies, which is empty by default. Deployments behind Authelia forward auth must set this option.
+* **auth:** when OIDC is enabled, auth.secret_key (QUADBOARD_AUTH_SECRET_KEY) must be at least 32 characters long, otherwise QuadBoard refuses to start.
+
+### Features
+
+* **api:** trigger a catalog scan with POST /api/v1/catalog/refresh ([6d974a7](https://github.com/dokod-fr/quadboard/commit/6d974a7753fa013099c4534ee8149f3ba65aaf0b))
+* **auth:** only trust identity headers from configured proxies ([54b6177](https://github.com/dokod-fr/quadboard/commit/54b6177e0941eac6937178f98974940c9f56db66))
+* **auth:** only trust identity headers from configured proxies ([698fcd2](https://github.com/dokod-fr/quadboard/commit/698fcd2b79f974075da26cb1aa2c2488d039b77f))
+* **auth:** only trust identity headers from configured proxies ([4cdf2d1](https://github.com/dokod-fr/quadboard/commit/4cdf2d1a5f5237701e4600eaece5bea8581be3b8))
+* **auth:** only trust identity headers from configured proxies ([274fbd4](https://github.com/dokod-fr/quadboard/commit/274fbd4541f0cc05cd4b714b94f60452c3909bd8))
+* **auth:** only trust identity headers from configured proxies ([fea162e](https://github.com/dokod-fr/quadboard/commit/fea162e4f9f9b6855f25efc84961c4294aacc329))
+* **catalog:** make refresh safe to call repeatedly ([03be338](https://github.com/dokod-fr/quadboard/commit/03be338967e606f696c14217885e4e961736df44))
+* **catalog:** rescan Quadlets periodically and stop gracefully ([16028fe](https://github.com/dokod-fr/quadboard/commit/16028fe96f790231fda8bc7acd68cc3530e1568d))
+* **ui:** refresh the catalog from the dashboard ([672b55f](https://github.com/dokod-fr/quadboard/commit/672b55f23a2c4878a723073be1e10bde729e5e26))
+
+
+### Bug Fixes
+
+* **api:** hide details of unauthorized resources in the catalog ([3fd1f3e](https://github.com/dokod-fr/quadboard/commit/3fd1f3ed2401cfe209fc278aa6ef252155612b78))
+* **auth:** expire OIDC sessions server side ([e652262](https://github.com/dokod-fr/quadboard/commit/e652262978d415237b7d5c84178c33bb7255140c))
+* **auth:** handle provider errors before exchanging the code ([f46fce8](https://github.com/dokod-fr/quadboard/commit/f46fce8ce65ff36b3b5c2b1ca597bf4292982cf4))
+* **auth:** refuse to start with an empty or short session secret key ([4e548e9](https://github.com/dokod-fr/quadboard/commit/4e548e9d707c67ee6a13c2e6352078aebcac2231))
+* **build:** inject the release version into the Docker image ([b5f0bcc](https://github.com/dokod-fr/quadboard/commit/b5f0bcc04756413cd15739bec98d4296dd1fa6bd))
+* **build:** make the Taskfile work from a fresh clone and with Podman ([477867e](https://github.com/dokod-fr/quadboard/commit/477867eb85d35fb62c557331a912015fb95df215))
+* clear the golangci-lint findings ([9473f80](https://github.com/dokod-fr/quadboard/commit/9473f80cde8f6eac3c21874ff69cb9490959fc74))
+* **config:** also scan ~/.config/containers/systemd/ by default ([4ac4322](https://github.com/dokod-fr/quadboard/commit/4ac4322aaef247cf464fb37d3cfd9c2dc9d57cbe))
+* **config:** refuse to start on an invalid configuration ([07e42e8](https://github.com/dokod-fr/quadboard/commit/07e42e8197c5ae8c41c6c5a221319f56d104bb88))
+* **deps:** update vulnerable frontend dependencies ([fddd42b](https://github.com/dokod-fr/quadboard/commit/fddd42b9a49df910d6b70f131ed0ebb4ba7a5a82))
+* **provider:** identify Quadlet resources by file name ([b5aa57f](https://github.com/dokod-fr/quadboard/commit/b5aa57f81e73e69f175c403244271be2db5c8a03))
+* **provider:** resolve logos in parallel, outside of the scan ([a943177](https://github.com/dokod-fr/quadboard/commit/a9431773033c65df4c62180f96603c01df903a57))
+* **provider:** skip unreadable Quadlet files and failing providers ([81b7ec9](https://github.com/dokod-fr/quadboard/commit/81b7ec99fd0e87941a767b1e366c7d2b764585e1))
+* **router:** serve the dashboard again when OIDC is disabled ([da0035b](https://github.com/dokod-fr/quadboard/commit/da0035b5a8007a8d9aceabbe5b0cea10fb804e32))
+* **ui:** distinguish loading, empty catalog and errors ([ee3500b](https://github.com/dokod-fr/quadboard/commit/ee3500bd43305db6240f1435bac38d39b5681ef8))
+* **ui:** filter by group even when it has a display label ([d737f2d](https://github.com/dokod-fr/quadboard/commit/d737f2deb99a1187364b167859b92f7ac66b2354))
+* **ui:** give built assets hashed names so updates are not cached ([8a1fb76](https://github.com/dokod-fr/quadboard/commit/8a1fb769230f7722244ad3113a9472eabf4b1416))
+* **ui:** send the browser to /login when the session expires ([f917186](https://github.com/dokod-fr/quadboard/commit/f91718632c159dfa0cc568b355d5c871b7ebf365))
+* **ui:** support every Lucide icon in quadboard.icon ([0a82786](https://github.com/dokod-fr/quadboard/commit/0a82786cabc16839953b024193295d80d59094a5))
+
 ## [2.2.1](https://github.com/dokod-fr/quadboard/compare/v2.2.0...v2.2.1) (2026-07-31)
 
 
