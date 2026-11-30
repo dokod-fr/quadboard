@@ -41,6 +41,12 @@ type AuthConfig struct {
 	TrustedProxies []string `yaml:"trusted_proxies"`
 }
 
+// OIDCEnabled tells whether authentication is enabled. Load guarantees that
+// an enabled OIDC block has an issuer and a client ID.
+func (a AuthConfig) OIDCEnabled() bool {
+	return a.OIDC != nil
+}
+
 type OIDCConfig struct {
 	Issuer       string `yaml:"issuer"`
 	ClientID     string `yaml:"client_id"`

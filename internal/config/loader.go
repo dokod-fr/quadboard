@@ -1,8 +1,8 @@
 package config
 
 import (
+	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -13,7 +13,9 @@ import (
 
 // Load loads the configuration respecting the following priority:
 // Environment variables > YAML file > Default constants.
-// It returns the Config, the path of the config file used (if any), and an error.
+// It returns the Config, the path of the config file used (if any), and an error
+// when the file cannot be read or parsed, an environment variable is invalid,
+// or the resulting configuration is inconsistent. serve must not start then.
 func Load() (Config, string, error) {
 	cfg := defaultConfig()
 
@@ -25,13 +27,18 @@ func Load() (Config, string, error) {
 		}
 
 		if err := yaml.Unmarshal(data, &cfg); err != nil {
-			return cfg, configPath, fmt.Errorf("failed to parse YAML file: %w", err)
+			return cfg, configPath, fmt.Errorf("failed to parse YAML file %s: %w", configPath, err)
 		}
 	}
 
-	applyEnvVars(&cfg)
+	if err := applyEnvVars(&cfg); err != nil {
+		return cfg, configPath, fmt.Errorf("invalid environment variable: %w", err)
+	}
 
-	slog.Debug("Configuration defined", slog.Any("config", cfg))
+	if err := validate(cfg); err != nil {
+		return cfg, configPath, fmt.Errorf("invalid configuration: %w", err)
+	}
+
 	return cfg, configPath, nil
 }
 
@@ -49,8 +56,6 @@ func resolveConfigPath() string {
 		return ""
 	}
 
-	fmt.Println("Executable path:", exePath) // Debugging line
-
 	adjacentPath := filepath.Join(filepath.Dir(exePath), "config.yaml")
 	if _, err := os.Stat(adjacentPath); err == nil {
 		return adjacentPath
@@ -59,23 +64,41 @@ func resolveConfigPath() string {
 	return ""
 }
 
-func applyEnvVars(cfg *Config) {
+// envInt and envBool set *dst from the variable when it is defined, and
+// record an error when its value cannot be parsed instead of ignoring it.
+func envInt(errs *[]error, key string, dst *int) {
+	if val, ok := os.LookupEnv(key); ok {
+		n, err := strconv.Atoi(strings.TrimSpace(val))
+		if err != nil {
+			*errs = append(*errs, fmt.Errorf("%s: %q is not an integer", key, val))
+			return
+		}
+		*dst = n
+	}
+}
+
+func envBool(errs *[]error, key string, dst *bool) {
+	if val, ok := os.LookupEnv(key); ok {
+		b, err := strconv.ParseBool(strings.TrimSpace(val))
+		if err != nil {
+			*errs = append(*errs, fmt.Errorf("%s: %q is not a boolean", key, val))
+			return
+		}
+		*dst = b
+	}
+}
+
+func applyEnvVars(cfg *Config) error {
+	var errs []error
+
 	if val, ok := os.LookupEnv("QUADBOARD_BASE_URL"); ok {
 		cfg.BaseURL = strings.TrimSuffix(val, "/") // Optionnel : nettoie le slash final
 	}
 	if val, ok := os.LookupEnv("QUADBOARD_SERVER_ADDRESS"); ok {
 		cfg.Server.Address = val
 	}
-	if val, ok := os.LookupEnv("QUADBOARD_SERVER_READ_TIMEOUT"); ok {
-		if t, err := strconv.Atoi(val); err == nil {
-			cfg.Server.ReadTimeout = t
-		}
-	}
-	if val, ok := os.LookupEnv("QUADBOARD_SERVER_WRITE_TIMEOUT"); ok {
-		if t, err := strconv.Atoi(val); err == nil {
-			cfg.Server.WriteTimeout = t
-		}
-	}
+	envInt(&errs, "QUADBOARD_SERVER_READ_TIMEOUT", &cfg.Server.ReadTimeout)
+	envInt(&errs, "QUADBOARD_SERVER_WRITE_TIMEOUT", &cfg.Server.WriteTimeout)
 
 	if val, ok := os.LookupEnv("QUADBOARD_LOGGING_LEVEL"); ok {
 		cfg.Logging.Level = val
@@ -84,11 +107,7 @@ func applyEnvVars(cfg *Config) {
 		cfg.Logging.Format = val
 	}
 
-	if val, ok := os.LookupEnv("QUADBOARD_REFRESH_INTERVAL"); ok {
-		if seconds, err := strconv.Atoi(val); err == nil {
-			cfg.Providers.RefreshInterval = seconds
-		}
-	}
+	envInt(&errs, "QUADBOARD_REFRESH_INTERVAL", &cfg.Providers.RefreshInterval)
 	if val, ok := os.LookupEnv("QUADBOARD_QUADLET_PATHS"); ok {
 		paths := strings.Split(val, ",")
 		for i := range paths {
@@ -96,24 +115,12 @@ func applyEnvVars(cfg *Config) {
 		}
 		cfg.Providers.Quadlet.Paths = paths
 	}
-	if val, ok := os.LookupEnv("QUADBOARD_QUADLET_GUESS_LOGOS"); ok {
-		if guess, err := strconv.ParseBool(val); err == nil {
-			cfg.Providers.Quadlet.GuessLogos = guess
-		}
-	}
+	envBool(&errs, "QUADBOARD_QUADLET_GUESS_LOGOS", &cfg.Providers.Quadlet.GuessLogos)
 
 	// --- UI --- //
-	if val, ok := os.LookupEnv("QUADBOARD_UI_SHOW_ITSELF"); ok {
-		if show, err := strconv.ParseBool(val); err == nil {
-			cfg.UI.ShowItSelf = show
-		}
-	}
+	envBool(&errs, "QUADBOARD_UI_SHOW_ITSELF", &cfg.UI.ShowItSelf)
 
-	if val, ok := os.LookupEnv("QUADBOARD_UI_HIDE_UNAUTHORIZED_GROUPS"); ok {
-		if hide, err := strconv.ParseBool(val); err == nil {
-			cfg.UI.HideUnauthorizedGroups = hide
-		}
-	}
+	envBool(&errs, "QUADBOARD_UI_HIDE_UNAUTHORIZED_GROUPS", &cfg.UI.HideUnauthorizedGroups)
 
 	if val, ok := os.LookupEnv("QUADBOARD_UI_GROUP_LABELS"); ok {
 		if cfg.UI.GroupLabels == nil {
@@ -131,11 +138,7 @@ func applyEnvVars(cfg *Config) {
 		}
 	}
 
-	if val, ok := os.LookupEnv("QUADBOARD_UI_GROUP_BY_DEFAULT"); ok {
-		if b, err := strconv.ParseBool(val); err == nil {
-			cfg.UI.GroupByDefault = b
-		}
-	}
+	envBool(&errs, "QUADBOARD_UI_GROUP_BY_DEFAULT", &cfg.UI.GroupByDefault)
 
 	// ----- AUTH ----- //
 	if val, ok := os.LookupEnv("QUADBOARD_AUTH_SECRET_KEY"); ok {
@@ -150,16 +153,16 @@ func applyEnvVars(cfg *Config) {
 		}
 		cfg.Auth.TrustedProxies = proxies
 	}
-	if val, ok := os.LookupEnv("QUADBOARD_AUTH_SECURE"); ok {
-		if secure, err := strconv.ParseBool(val); err == nil {
-			cfg.Auth.Secure = secure
-		}
-	}
+	envBool(&errs, "QUADBOARD_AUTH_SECURE", &cfg.Auth.Secure)
 
-	// Initialize OIDCConfig pointer if any OIDC-related environment variable is set
+	// Any non-empty OIDC variable enables authentication, even without an oidc
+	// block in the YAML file; validate then requires the missing fields.
 	if cfg.Auth.OIDC == nil {
-		if _, ok := os.LookupEnv("QUADBOARD_AUTH_OIDC_ISSUER"); ok {
-			cfg.Auth.OIDC = &OIDCConfig{}
+		for _, key := range []string{"QUADBOARD_AUTH_OIDC_ISSUER", "QUADBOARD_AUTH_OIDC_CLIENT_ID", "QUADBOARD_AUTH_OIDC_CLIENT_SECRET"} {
+			if os.Getenv(key) != "" {
+				cfg.Auth.OIDC = &OIDCConfig{}
+				break
+			}
 		}
 	}
 
@@ -174,4 +177,6 @@ func applyEnvVars(cfg *Config) {
 			cfg.Auth.OIDC.ClientSecret = val
 		}
 	}
+
+	return errors.Join(errs...)
 }

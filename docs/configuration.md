@@ -10,6 +10,19 @@ Configuration is loaded using the following priority (from highest to lowest):
   - `YAML File`: Overrides default constants.
   - `Default Constants`: Built-in sensible defaults.
 
+## Validation
+
+QuadBoard refuses to start, and lists every problem found, when the configuration cannot be trusted:
+
+- the configuration file cannot be read (including a `QUADBOARD_CONFIG_FILE` pointing to a missing file) or is not valid YAML;
+- an environment variable expecting a number or a boolean has another value (e.g. `QUADBOARD_REFRESH_INTERVAL=30s`);
+- a value is out of range: empty `server.address`, timeouts not positive, negative `refresh_interval`, unknown `logging.level` or `logging.format`;
+- OIDC is incomplete (see below).
+
+Starting with the defaults instead would drop the `oidc` block and leave the dashboard public.
+
+OIDC is enabled as soon as the YAML file has an `oidc` block, or one of the `QUADBOARD_AUTH_OIDC_*` variables is set to a non-empty value. `issuer`, `client_id` and `base_url` are then required, as is a `secret_key` of at least 32 characters. To disable authentication, remove the `oidc` block entirely.
+
 ## Configuration File
 
 By default, QuadBoard will look for a config.yaml file located next to the QuadBoard executable. 
@@ -59,7 +72,7 @@ All environment variables start with the QUADBOARD_ prefix.
 | Variable                      | Description               | Default                |
 |-------------------------------|---------------------------|------------------------|	
 | QUADBOARD_CONFIG_FILE	        | Path to a custom YAML configuration file.        |	(Checks for config.yaml next to the binary) |
-| QUADBOARD_BASE_URL	 | The base URL QuadBoard will use (needed for OIDC redirect URL configuration). |	(Empty) |
+| QUADBOARD_BASE_URL	 | The base URL QuadBoard will use. Required when OIDC is enabled, to build the redirect URL. |	(Empty) |
 
 
 ### Server Configuration
@@ -93,8 +106,8 @@ All environment variables start with the QUADBOARD_ prefix.
 | Variable                           | Description               | Default                |
 |------------------------------------|---------------------------|------------------------|	
 | QUADBOARD_AUTH_SECRET_KEY	         | Secret key used to sign the session cookie (HMAC). Required when OIDC is enabled: at least 32 characters, otherwise QuadBoard refuses to start. Generate one with `openssl rand -base64 32`.	| (Empty) |
-| QUADBOARD_AUTH_OIDC_ISSUER	       | The issuer URL of your OIDC provider (e.g., Authelia, Authentik). | (Empty - Auth disabled) |
-| QUADBOARD_AUTH_OIDC_CLIENT_ID	     | The Client ID configured in your OIDC provider.	| (Empty) |
+| QUADBOARD_AUTH_OIDC_ISSUER	       | The issuer URL of your OIDC provider (e.g., Authelia, Authentik). Setting any `QUADBOARD_AUTH_OIDC_*` variable enables authentication. | (Empty - Auth disabled) |
+| QUADBOARD_AUTH_OIDC_CLIENT_ID	     | The Client ID configured in your OIDC provider. Required when OIDC is enabled.	| (Empty) |
 | QUADBOARD_AUTH_OIDC_CLIENT_SECRET	 | The Client Secret configured in your OIDC provider. |	(Empty) |
 | QUADBOARD_AUTH_TRUSTED_PROXIES | Comma-separated IPs or CIDRs of the reverse proxies allowed to send the `Remote-User` / `Remote-Groups` headers (e.g., `10.89.0.0/24,192.168.1.10`). Headers from any other address are ignored. QuadBoard refuses to start if an entry is invalid. | (Empty - headers ignored) |
 | QUADBOARD_AUTH_SECURE | Set to false to allow session cookies over plain HTTP (for local dev only). | true |

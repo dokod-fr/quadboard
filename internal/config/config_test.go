@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -158,4 +159,159 @@ func TestRefreshInterval(t *testing.T) {
 	if cfg.Providers.RefreshInterval != 0 {
 		t.Errorf("Expected 0 (disabled), got %d", cfg.Providers.RefreshInterval)
 	}
+}
+
+// writeConfig writes content to a temporary config.yaml and points
+// QUADBOARD_CONFIG_FILE at it.
+func writeConfig(t *testing.T, content string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("QUADBOARD_CONFIG_FILE", path)
+}
+
+func TestLoadRejectsUnusableConfiguration(t *testing.T) {
+	tests := []struct {
+		name string
+		yaml string // empty: no config file
+		env  map[string]string
+		want string // expected in the error message
+	}{
+		{
+			name: "missing config file",
+			env:  map[string]string{"QUADBOARD_CONFIG_FILE": "/nonexistent/config.yaml"},
+			want: "failed to read configuration file",
+		},
+		{
+			name: "invalid YAML",
+			yaml: "auth:\n  oidc: [unclosed\n",
+			want: "failed to parse YAML file",
+		},
+		{
+			name: "oidc block without issuer",
+			yaml: "base_url: https://board.example\nauth:\n  oidc:\n    client_id: quadboard\n",
+			want: "auth.oidc.issuer is required",
+		},
+		{
+			name: "oidc issuer from env without client id nor base url",
+			env:  map[string]string{"QUADBOARD_AUTH_OIDC_ISSUER": "https://id.example"},
+			want: "auth.oidc.client_id is required",
+		},
+		{
+			name: "oidc client id from env alone",
+			env:  map[string]string{"QUADBOARD_AUTH_OIDC_CLIENT_ID": "quadboard"},
+			want: "auth.oidc.issuer is required",
+		},
+		{
+			name: "integer env var not a number",
+			env:  map[string]string{"QUADBOARD_REFRESH_INTERVAL": "30s"},
+			want: "QUADBOARD_REFRESH_INTERVAL",
+		},
+		{
+			name: "boolean env var not a boolean",
+			env:  map[string]string{"QUADBOARD_AUTH_SECURE": "nope"},
+			want: "QUADBOARD_AUTH_SECURE",
+		},
+		{
+			name: "unknown logging level",
+			yaml: "logging:\n  level: verbose\n",
+			want: "logging.level",
+		},
+		{
+			name: "negative refresh interval",
+			env:  map[string]string{"QUADBOARD_REFRESH_INTERVAL": "-1"},
+			want: "providers.refresh_interval",
+		},
+		{
+			name: "zero timeout",
+			yaml: "server:\n  read_timeout: 0\n",
+			want: "server.read_timeout",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("QUADBOARD_CONFIG_FILE", "")
+			if tt.yaml != "" {
+				writeConfig(t, tt.yaml)
+			}
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+
+			_, _, err := Load()
+			if err == nil {
+				t.Fatalf("Load() succeeded, expected an error containing %q", tt.want)
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("Load() error = %q, expected it to contain %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestOIDCEnabled(t *testing.T) {
+	t.Run("disabled without oidc block nor variable", func(t *testing.T) {
+		t.Setenv("QUADBOARD_CONFIG_FILE", "")
+		cfg, _, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Auth.OIDCEnabled() {
+			t.Error("Expected OIDC disabled")
+		}
+	})
+
+	t.Run("enabled by a complete YAML block", func(t *testing.T) {
+		writeConfig(t, `
+base_url: https://board.example
+auth:
+  oidc:
+    issuer: https://id.example
+    client_id: quadboard
+`)
+		cfg, _, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !cfg.Auth.OIDCEnabled() {
+			t.Error("Expected OIDC enabled")
+		}
+	})
+
+	t.Run("enabled by environment variables only", func(t *testing.T) {
+		t.Setenv("QUADBOARD_CONFIG_FILE", "")
+		t.Setenv("QUADBOARD_BASE_URL", "https://board.example/")
+		t.Setenv("QUADBOARD_AUTH_OIDC_ISSUER", "https://id.example")
+		t.Setenv("QUADBOARD_AUTH_OIDC_CLIENT_ID", "quadboard")
+		cfg, _, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !cfg.Auth.OIDCEnabled() || cfg.Auth.OIDC.Issuer != "https://id.example" {
+			t.Errorf("Expected OIDC enabled from the environment, got %+v", cfg.Auth.OIDC)
+		}
+		if cfg.BaseURL != "https://board.example" {
+			t.Errorf("Expected the trailing slash trimmed, got %q", cfg.BaseURL)
+		}
+	})
+
+	t.Run("environment completes the YAML block", func(t *testing.T) {
+		writeConfig(t, `
+base_url: https://board.example
+auth:
+  oidc:
+    issuer: https://id.example
+`)
+		t.Setenv("QUADBOARD_AUTH_OIDC_CLIENT_ID", "quadboard")
+		cfg, _, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Auth.OIDC.ClientID != "quadboard" {
+			t.Errorf("Expected client_id from the environment, got %q", cfg.Auth.OIDC.ClientID)
+		}
+	})
 }

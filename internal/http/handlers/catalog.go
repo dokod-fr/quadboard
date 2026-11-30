@@ -52,7 +52,7 @@ func (h *CatalogHandler) Serve(w http.ResponseWriter, r *http.Request) {
 
 // userGroups returns the groups of the authenticated user, only if OIDC is activated.
 func (h *CatalogHandler) userGroups(r *http.Request) []string {
-	if h.config.Auth.OIDC != nil {
+	if h.config.Auth.OIDCEnabled() {
 		if session, ok := auth.SessionFromContext(r.Context()); ok {
 			return session.Groups
 		}
@@ -73,7 +73,7 @@ func (h *CatalogHandler) view(res domain.Resource, groups []string) (ResourceVie
 
 	// Check right: No group or no authen means public
 	isAuthorized := true
-	if h.config.Auth.OIDC != nil && res.Group != "" {
+	if h.config.Auth.OIDCEnabled() && res.Group != "" {
 		isAuthorized = contains(groups, res.Group)
 	}
 

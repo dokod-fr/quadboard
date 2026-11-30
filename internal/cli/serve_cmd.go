@@ -27,27 +27,29 @@ var serveCmd = &cobra.Command{
 }
 
 func Run(cmd *cobra.Command, args []string) error {
+	// Arguments are valid once here: an error is not a usage error anymore
+	cmd.SilenceUsage = true
+
 	// Cancelled on SIGINT / SIGTERM (Ctrl+C, systemctl stop, podman stop)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	cfg, configPath, errCfg := config.Load()
+	// An unusable configuration stops serve: starting with the defaults would
+	// for instance drop the oidc block and leave the dashboard public.
+	if errCfg != nil {
+		return fmt.Errorf("configuration error, QuadBoard not started: %w", errCfg)
+	}
 
 	logger := logging.New(cfg.Logging.Level, cfg.Logging.Format)
 	slog.SetDefault(logger)
 
 	slog.Info("Starting QuadBoard")
 
-	// All case about configuration loading
-	if errCfg != nil {
-		slog.Warn("Configuration could not be loaded and was ignored. Using default settings.",
-			slog.String("error", errCfg.Error()))
+	if configPath != "" {
+		slog.Info("Configuration file loaded successfully", "path", configPath)
 	} else {
-		if configPath != "" {
-			slog.Info("Configuration file loaded successfully", "path", configPath)
-		} else {
-			slog.Info("No configuration file found, using defaults and environment variables")
-		}
+		slog.Info("No configuration file found, using defaults and environment variables")
 	}
 
 	slog.Info("Logging initialized", slog.String("level", cfg.Logging.Level))
@@ -80,7 +82,7 @@ func Run(cmd *cobra.Command, args []string) error {
 	}
 
 	var oidcInstance *auth.OIDC
-	if cfg.Auth.OIDC != nil && cfg.Auth.OIDC.Issuer != "" {
+	if cfg.Auth.OIDCEnabled() {
 		slog.Info("Initializing OIDC authentication", "issuer", cfg.Auth.OIDC.Issuer)
 		var err error
 		oidcInstance, err = auth.NewOIDC(

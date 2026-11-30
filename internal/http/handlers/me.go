@@ -20,7 +20,7 @@ func (h *MeHandler) Serve(w http.ResponseWriter, r *http.Request) {
 	username := ""
 	groups := make([]string, 0)
 
-	if h.cfg.Auth.OIDC != nil && h.cfg.Auth.OIDC.Issuer != "" {
+	if h.cfg.Auth.OIDCEnabled() {
 		if session, ok := auth.SessionFromContext(r.Context()); ok {
 			username = session.Username
 			groups = session.Groups
