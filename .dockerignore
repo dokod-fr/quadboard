@@ -1,0 +1,12 @@
+# Keep the build context small and reproducible: the image installs its own
+# npm dependencies and builds the frontend and the binary itself.
+.git
+.direnv
+bin
+web/node_modules
+internal/http/view/dist/*
+!internal/http/view/dist/.gitkeep
+.env
+result
+coverage.out
+TODO.md

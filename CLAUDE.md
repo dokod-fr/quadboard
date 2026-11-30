@@ -13,6 +13,7 @@ L'outillage (Go, Task, golangci-lint, gofumpt, Node) vient de `nix develop`. Tas
 ```bash
 (cd web && npm ci)   # prérequis de task build : il n'installe pas les dépendances npm
 task build           # frontend (Vite) puis binaire ./bin/quadboard, version injectée par ldflags
+                     # (VERSION, COMMIT, DATE de l'environnement priment sur Git : c'est ainsi que l'image Docker les reçoit)
 task run             # build + serve
 task test            # go test ./...  (les tests du catalogue sont à lancer aussi avec -race)
 task fmt             # gofmt + gofumpt

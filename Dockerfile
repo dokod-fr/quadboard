@@ -19,10 +19,11 @@ RUN cd web && npm install
 # Copy the rest of the source code
 COPY . .
 
-# Variable definition from GitHub Actions
-ARG VERSION=dev
-ARG COMMIT=unknown
-ARG DATE=unknown
+# Set by GitHub Actions and task docker-build. Left empty, the Taskfile
+# falls back to "dev", "unknown" and the build date (.git is not copied).
+ARG VERSION
+ARG COMMIT
+ARG DATE
 
 # Build
 RUN --mount=type=cache,target=/go/pkg/mod \
