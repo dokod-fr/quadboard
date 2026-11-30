@@ -26,7 +26,7 @@ go test ./internal/providers/quadlet -run '^TestBuild$' -v
 
 Développement avec rechargement à chaud : `task dev` (backend sur :8080) et `task dev-frontend` (Vite, qui proxifie `/api` vers :8080) dans deux terminaux. Pour pointer vers des Quadlets d'exemple : `QUADBOARD_QUADLET_PATHS=internal/providers/quadlet/testdata/registry task dev`.
 
-La CI exécute `gofmt -l`, `go vet`, `go test` et `go build` ; elle ne construit pas le frontend et ne lance pas golangci-lint.
+La CI (`.github/workflows/ci.yml`) a trois jobs : `test` (`gofmt -l`, `go vet`, `go test -race`), `lint` (golangci-lint v2.12.2, configuration par défaut, la même version que `nix develop`) et `build` (`npm ci`, `npm audit` bloquant sur les dépendances d'exécution et seulement signalé pour celles de développement, build Vite puis binaire, et vérification que `/` sert bien l'interface). gofumpt n'y est pas vérifié.
 
 ## Architecture
 

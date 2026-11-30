@@ -32,8 +32,77 @@ jobs:
       - name: Run vet
         run: go vet ./...
 
+      # -race: the catalog is refreshed concurrently with API reads
       - name: Run tests
-        run: go test -v ./...
+        run: go test -race ./...
 
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false # golangci-lint-action caches by itself
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.12.2 # same as the nix develop shell
+
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: web
+        run: npm ci
+
+      # Only the runtime dependencies end up in the binary; dev tooling
+      # advisories are reported without failing the build.
+      - name: Audit runtime dependencies
+        working-directory: web
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Report dev dependency advisories
+        working-directory: web
+        run: npm audit --audit-level=high || echo "::warning::npm audit reports vulnerable dev dependencies"
+
+      - name: Build frontend
+        working-directory: web
+        run: npm run build
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # Embeds the frontend built above, as the release image does
       - name: Build
-        run: go build ./cmd/quadboard
+        run: go build -o bin/quadboard ./cmd/quadboard
+
+      - name: Check the embedded frontend
+        run: |
+          ./bin/quadboard serve &
+          trap 'kill $!' EXIT
+          for _ in $(seq 20); do curl -sf -o /dev/null http://127.0.0.1:8080/health && break; sleep 0.5; done
+          curl -sf http://127.0.0.1:8080/ | grep -q '/assets/js/app-'
+        env:
+          QUADBOARD_SERVER_ADDRESS: 127.0.0.1:8080
+          QUADBOARD_QUADLET_PATHS: internal/providers/quadlet/testdata/registry
+          QUADBOARD_QUADLET_GUESS_LOGOS: "false"
