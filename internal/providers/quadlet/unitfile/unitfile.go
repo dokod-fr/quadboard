@@ -57,7 +57,8 @@ func ParseFile(path string) (UnitFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	// Read only: a close error cannot lose data
+	defer func() { _ = f.Close() }()
 
 	return Parse(f)
 }

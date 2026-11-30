@@ -86,8 +86,7 @@ func AuthMiddleware(o *auth.OIDC, trustedProxies TrustedProxies) func(http.Handl
 				"path", r.URL.Path,
 				"ip", r.RemoteAddr,
 			)
-			w.WriteHeader(http.StatusUnauthorized)
-			w.Write([]byte("Unauthorized: No authentication method available"))
+			http.Error(w, "Unauthorized: No authentication method available", http.StatusUnauthorized)
 		})
 	}
 }

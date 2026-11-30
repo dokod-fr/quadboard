@@ -129,7 +129,7 @@ func createProvider(ctx context.Context, issuer string) (*oidc.Provider, error) 
 		time.Sleep(delay)
 	}
 
-	return nil, fmt.Errorf("Attempts %w failed after %d", lastErr, maxRetries)
+	return nil, fmt.Errorf("attempts failed after %d retries: %w", maxRetries, lastErr)
 }
 
 // generateState random state string for OIDC login to prevent CSRF attacks. It returns a base64 encoded string.

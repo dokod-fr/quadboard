@@ -38,7 +38,7 @@ func Load(paths ...string) (*Model, error) {
 		})
 
 		if err != nil {
-			return nil, fmt.Errorf("Critical error while walking through %s: %w", path, err)
+			return nil, fmt.Errorf("critical error while walking through %s: %w", path, err)
 		}
 	}
 

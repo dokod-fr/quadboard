@@ -59,7 +59,7 @@ func TestServerRunReturnsListenError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 
 	cfg := config.Config{Server: config.ServerConfig{Address: l.Addr().String()}}
 	err = NewServer(cfg, http.NotFoundHandler()).Run(context.Background())

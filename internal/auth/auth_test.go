@@ -19,7 +19,7 @@ func startMockOIDC(t *testing.T) *httptest.Server {
 	// Endpoint de découverte
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{
+		_ = json.NewEncoder(w).Encode(map[string]string{
 			"issuer":                 "http://" + r.Host,
 			"authorization_endpoint": "http://" + r.Host + "/auth",
 			"token_endpoint":         "http://" + r.Host + "/token",
@@ -30,7 +30,7 @@ func startMockOIDC(t *testing.T) *httptest.Server {
 	// Réponse fictive pour les clés publiques (JWKS)
 	mux.HandleFunc("/jwks", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"keys":[]}`)) // Vide, car on ne va pas vraiment vérifier de vrai JWT dans ce test d'init
+		_, _ = w.Write([]byte(`{"keys":[]}`)) // Vide, car on ne va pas vraiment vérifier de vrai JWT dans ce test d'init
 	})
 
 	return httptest.NewServer(mux)
