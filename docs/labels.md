@@ -47,6 +47,13 @@ If you want to display a cleaner, human-readable name on the dashboard instead o
 * If omitted: The service is considered public (if auth is enabled) and placed in the "Default" visual group.
 * Example: `Label="quadboard.group=security"` (If mapped in config, it will display as "Security & Access" on the dashboard).
 
+### `quadboard.hide`
+Leaves out of the dashboard a container or a pod that would otherwise be shown.
+*   **If omitted:** the container or pod is shown.
+*   **`true`:** the container is hidden; inside a pod, it no longer provides metadata for the pod's card. On a `.pod` file, the pod and all its containers are hidden.
+*   **Note:** `Type=oneshot` containers (init, backup or migration tasks) have no interface to open: they are never shown, whatever this label says.
+*   **Example:** `Label="quadboard.hide=true"`
+
 ## Example Quadlet
 
 Here is a complete example of a `.container` Quadlet file utilizing QuadBoard labels:

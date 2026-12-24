@@ -42,6 +42,7 @@ Flux : `internal/cli/serve_cmd.go` (assemblage) → `app.ProviderRegistry` (agr�
 
 - Un pod donne une ressource ; un conteneur sans pod aussi. Un conteneur rattaché à un pod enrichit la ressource du pod.
 - Les ressources sont identifiées par le nom de fichier sans extension (`Filename`, qui devient `Resource.ID`), comme le fait Quadlet : `Pod=` désigne le fichier `.pod`. `PodName=` / `ContainerName=` ne servent qu'à l'affichage (`Name`), avec repli sur le nom de fichier. Un pod introuvable ou un nom de fichier en double est journalisé.
+- Les conteneurs `Type=oneshot` ne sont jamais affichés ; `quadboard.hide=true` masque un conteneur ou un pod entier qui le serait. Un conteneur masqué n'enrichit pas son pod.
 - Métadonnées : labels `quadboard.*` en priorité, puis repli : la description d'`[Unit]` passe avant les labels OCI/Podman, et l'URL vient de la règle Traefik `Host(...)`. Voir `docs/labels.md`.
 - Sans icône ni logo, le logo est deviné à partir de l'image par un `LogoResolver` injecté (`SimpleIconsResolver` : requêtes HEAD vers `cdn.simpleicons.org`, 8 en parallèle, après le scan ; seules les réponses 200/4xx sont mises en cache). `Build(model, nil)` désactive la devinette : les tests passent `nil` ou un faux résolveur et n'accèdent pas au réseau. Option `providers.quadlet.guess_logos`.
 

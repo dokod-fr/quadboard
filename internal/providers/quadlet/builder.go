@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/dokod-fr/quadboard/internal/domain"
@@ -16,14 +17,33 @@ var traefikHostRegex = regexp.MustCompile("Host\\(`([^`]+)`\\)")
  * ==== Utility functions =======
  */
 
-// shouldIgnore determine if container or pod should be ignored
-func shouldIgnore(name string, labels map[string]string) bool {
-	// Ignore Quadlet templates  mean container which name least with '@'
-	if strings.Contains(name, "@") {
-		return true
-	}
+// hasTemplateName tells templates and their instances (postgres@.container,
+// redis@nextcloud.container) apart: their file name contains '@'.
+func hasTemplateName(filename string) bool {
+	return strings.Contains(filename, "@")
+}
 
-	return false
+// hasHideLabel tells whether quadboard.hide leaves this container or pod out.
+func hasHideLabel(filename string, labels map[string]string) bool {
+	val, found := labels["quadboard.hide"]
+	if !found {
+		return false
+	}
+	hide, err := strconv.ParseBool(val)
+	if err != nil {
+		slog.Warn("Invalid quadboard.hide label, ignored",
+			slog.String("name", filename),
+			slog.String("value", val),
+		)
+		return false
+	}
+	return hide
+}
+
+// isHidden tells whether a container must be left out. Oneshot containers (init,
+// backup…) always are: they run a task and have no interface to open.
+func isHidden(container Container) bool {
+	return container.Oneshot || hasHideLabel(container.Filename, container.Labels)
 }
 
 /* ======= End utility functions ======== */
@@ -49,9 +69,16 @@ func Build(model *Model, logos LogoResolver) ([]domain.Resource, error) {
 		resources[id] = res
 	}
 
+	// Pods hidden by quadboard.hide: their containers are hidden with them.
+	hiddenPods := make(map[string]bool)
+
 	// Every Pod becomes a Resource.
 	for _, pod := range model.Pods {
-		if shouldIgnore(pod.Filename, pod.Labels) {
+		if hasTemplateName(pod.Filename) {
+			continue
+		}
+		if hasHideLabel(pod.Filename, pod.Labels) {
+			hiddenPods[pod.Filename] = true
 			continue
 		}
 
@@ -71,7 +98,7 @@ func Build(model *Model, logos LogoResolver) ([]domain.Resource, error) {
 	// Standalone containers become Resources.
 	// Containers belonging to a Pod enrich the Pod Resource.
 	for _, container := range model.Containers {
-		if shouldIgnore(container.Filename, container.Labels) {
+		if hasTemplateName(container.Filename) || hiddenPods[container.Pod] || isHidden(container) {
 			continue
 		}
 
