@@ -1,23 +1,27 @@
 <script lang="ts">
 	import { onMount, onDestroy } from "svelte";
 	import Header from "./lib/Header.svelte";
-	import Card from "./lib/Card.svelte";
-	import { SearchX, PackageOpen, TriangleAlert } from "@lucide/svelte";
+	import Tile from "./lib/Tile.svelte";
+	import AppIcon from "./lib/AppIcon.svelte";
+	import DetailPanel from "./lib/DetailPanel.svelte";
+	import { ChevronDown, ListTodo, Lock, PackageOpen, Search, SearchX, TriangleAlert } from "@lucide/svelte";
+	import { favorites } from "./lib/favorites.svelte";
+	import type { Me, Resource } from "./lib/types";
 	import { api, SessionExpiredError } from "./lib/api";
 
-	let resources = $state([] as any[]);
+	let resources = $state<Resource[]>([]);
 	// "loading" until the first answer: skeletons are only shown then.
 	let status = $state<"loading" | "ready" | "error">("loading");
 	let searchTerm = $state("");
 	let isGrouped = $state(false);
 	let username = $state("");
-	// The filter holds the technical group (app.Group, "" for none) and its label:
-	// with group_labels, the label shown on the badge differs from the group.
-	let activeGroupFilter = $state<{ group: string; label: string } | null>(null);
-
-	function filterByGroup(group: string, label: string) {
-		activeGroupFilter = { group, label };
-	}
+	let isAdmin = $state(false);
+	let dozzleUrl = $state("");
+	// Technical group (app.Group, "" for none) to show, null for all: with
+	// group_labels, the label shown on the chip differs from the group.
+	let groupFilter = $state<string | null>(null);
+	let selectedId = $state("");
+	let showBackground = $state(false);
 	let refreshing = $state(false);
 	let notice = $state("");
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -37,7 +41,7 @@
 		return `${n} ${n > 1 ? pluralForm : singular}`;
 	}
 
-	async function fetchCatalog(): Promise<any[]> {
+	async function fetchCatalog(): Promise<Resource[]> {
 		const res = await api("/api/v1/catalog");
 		if (!res.ok) throw new Error(`HTTP ${res.status}`);
 		return await res.json();
@@ -126,9 +130,11 @@
 		try {
 			const meRes = await api("/api/v1/me");
 			if (meRes.ok) {
-				const meData = await meRes.json();
+				const meData: Me = await meRes.json();
 				username = meData.username || "";
 				isGrouped = meData.groupByDefault;
+				isAdmin = meData.admin;
+				dozzleUrl = meData.dozzleUrl;
 			}
 		} catch (e) {
 			if (e instanceof SessionExpiredError) return;
@@ -139,227 +145,368 @@
 		await loadCatalog();
 	});
 
-	let filtered = $derived(
-		resources.filter((app) => {
-			const text = (app.Name + " " + (app.Description || "")).toLowerCase();
-			return text.includes(searchTerm.toLowerCase());
-		}),
-	);
+	const normalize = (text: string) =>
+		text.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
+	const byName = (a: Resource, b: Resource) => a.Name.localeCompare(b.Name, "fr");
+	const isBackground = (r: Resource) => r.Kind === "service" || r.Kind === "task";
 
-	let grouped = $derived(
-		filtered.reduce((acc: Record<string, any[]>, app) => {
-			const name = app.DisplayName || app.Group || "Default";
-			if (!acc[name]) acc[name] = [];
-			acc[name].push(app);
-			return acc;
-		}, {}),
+	let background = $derived(resources.filter(isBackground).sort(byName));
+	let restricted = $derived(resources.filter((r) => !r.Authorized).sort(byName));
+	// Favorites first, then by name.
+	let apps = $derived(
+		resources
+			.filter((r) => r.Authorized && !isBackground(r))
+			.sort((a, b) => Number(favorites.has(b.ID)) - Number(favorites.has(a.ID)) || byName(a, b)),
 	);
+	let found = $derived.by(() => {
+		const words = normalize(searchTerm).split(/\s+/).filter(Boolean);
+		return apps.filter((app) => {
+			const text = normalize(`${app.Name} ${app.Description} ${app.DisplayName}`);
+			return words.every((word) => text.includes(word));
+		});
+	});
 
-	let displayResources = $derived(
-		activeGroupFilter
-			? filtered.filter((app) => (app.Group || "") === activeGroupFilter!.group)
-			: filtered,
+	const groupLabel = (app: Resource) => (app.Group ? app.DisplayName : "Général");
+	// Every group stays listed during a search, with the number of matches.
+	let groups = $derived(
+		[...new Map(apps.map((app) => [app.Group, groupLabel(app)]))]
+			.map(([group, label]) => ({ group, label, apps: found.filter((app) => app.Group === group) }))
+			.sort((a, b) => a.label.localeCompare(b.label, "fr")),
 	);
+	// The group may disappear after a refresh: do not keep filtering on it.
+	let activeGroup = $derived(groups.some((g) => g.group === groupFilter) ? groupFilter : null);
+	let shown = $derived(activeGroup === null ? found : found.filter((app) => app.Group === activeGroup));
+
+	let selected = $derived(isAdmin ? resources.find((r) => r.ID === selectedId && r.Authorized) : undefined);
+
+	function toggleDetails(app: Resource) {
+		selectedId = selectedId === app.ID ? "" : app.ID;
+	}
+
+	function showAll() {
+		searchTerm = "";
+		groupFilter = null;
+	}
 </script>
 
-<!-- On passe username en prop au Header -->
-<Header bind:searchTerm bind:isGrouped {username} {refreshing} onRefresh={refresh} />
+{#snippet grid(list: Resource[], showGroup = true)}
+	<div class="grid">
+		{#each list as app (app.ID)}
+			<Tile {app} {showGroup} selected={selected?.ID === app.ID} onDetails={isAdmin ? () => toggleDetails(app) : undefined} />
+		{/each}
+	</div>
+{/snippet}
+
+<div class="page" class:with-panel={selected}>
+	<Header bind:isGrouped {username} {refreshing} onRefresh={refresh} />
+
+	<main>
+		{#if status === "loading"}
+			<div class="grid" aria-busy="true" aria-label="Chargement des applications">
+				{#each Array(10) as _}
+					<div class="skeleton"><span></span><span></span></div>
+				{/each}
+			</div>
+		{:else if status === "error"}
+			<div class="empty">
+				<TriangleAlert size={48} />
+				<p>Impossible de charger le catalogue.</p>
+				<button type="button" onclick={loadCatalog}>Réessayer</button>
+			</div>
+		{:else if resources.length === 0}
+			<div class="empty">
+				<PackageOpen size={48} />
+				<p>Aucune application découverte.</p>
+			</div>
+		{:else}
+			<label class="search">
+				<Search size={18} />
+				<input type="search" bind:value={searchTerm} aria-label="Rechercher une application" placeholder="Rechercher une application" autocomplete="off" />
+			</label>
+
+			{#if groups.length > 1}
+				<div class="chips" role="group" aria-label="Filtrer par groupe">
+					<button type="button" aria-pressed={activeGroup === null} onclick={() => (groupFilter = null)}>
+						Toutes <span>{found.length}</span>
+					</button>
+					{#each groups as g (g.group)}
+						<button type="button" aria-pressed={activeGroup === g.group} onclick={() => (groupFilter = g.group)}>
+							{g.label} <span>{g.apps.length}</span>
+						</button>
+					{/each}
+				</div>
+			{/if}
+
+			{#if shown.length === 0}
+				<div class="empty">
+					<SearchX size={48} />
+					<p>Aucune application ne correspond.</p>
+					{#if searchTerm || activeGroup !== null}
+						<button type="button" onclick={showAll}>Tout afficher</button>
+					{/if}
+				</div>
+			{:else if isGrouped && activeGroup === null}
+				{#each groups.filter((g) => g.apps.length) as g (g.group)}
+					<section>
+						<h2>{g.label}</h2>
+						{@render grid(g.apps, false)}
+					</section>
+				{/each}
+			{:else}
+				{@render grid(shown)}
+			{/if}
+
+			{#if restricted.length || background.length}
+				<footer>
+					{#if restricted.length}
+						<p class="line"><Lock size={17} /> <span>Accès restreint : {restricted.map((r) => r.Name).join(", ")}</span></p>
+					{/if}
+					{#if background.length}
+						<button type="button" class="line" aria-expanded={showBackground} onclick={() => (showBackground = !showBackground)}>
+							<span class="chevron" class:open={showBackground}><ChevronDown size={17} /></span>
+							{plural(background.length, "service sans interface web", "services sans interface web")}
+						</button>
+						{#if showBackground}
+							{#each background as service (service.ID)}
+								<button type="button" class="service" class:selected={selected?.ID === service.ID} onclick={() => toggleDetails(service)}>
+									<AppIcon app={service} size={40} />
+									<span class="service-text">
+										<strong>{service.Name}</strong>
+										{#if service.Description}<span class="muted">{service.Description}</span>{/if}
+									</span>
+									{#if service.Kind === "task"}
+										<span class="task muted"><ListTodo size={17} /> Lancé à la demande</span>
+									{/if}
+								</button>
+							{/each}
+						{/if}
+					{/if}
+				</footer>
+			{/if}
+		{/if}
+	</main>
+</div>
+
+{#if selected}
+	<DetailPanel app={selected} {dozzleUrl} onClose={() => (selectedId = "")} />
+{/if}
 
 {#if notice}
 	<div class="notice" role="status">{notice}</div>
 {/if}
 
-<main class="container">
-	{#if status === "loading"}
-		<div class="card-grid">
-			{#each Array(8) as _, i}
-				<div class="card skeleton">
-					<div class="card-content">
-						<div class="card-header">
-							<div class="card-icon-wrapper skeleton-bg">
-								<div class="skeleton-avatar"></div>
-							</div>
-							<div class="skeleton-line title"></div>
-						</div>
-						<div class="skeleton-line desc"></div>
-						<div class="skeleton-line desc short"></div>
-					</div>
-					<div class="card-footer"><div class="skeleton-line link"></div></div>
-				</div>
-			{/each}
-		</div>
-	{:else if status === "error"}
-		<div class="empty-state">
-			<TriangleAlert size={48} />
-			<p>Impossible de charger le catalogue.</p>
-			<button class="retry" onclick={loadCatalog}>Réessayer</button>
-		</div>
-	{:else if resources.length === 0}
-		<div class="empty-state">
-			<PackageOpen size={48} />
-			<p>Aucune application découverte.</p>
-		</div>
-	{:else if filtered.length === 0}
-		<div class="empty-state">
-			<SearchX size={48} />
-			<p>Aucune application trouvée.</p>
-		</div>
-	{:else}
-		{#if activeGroupFilter}
-			<div class="filter-banner">
-				<span>Filtre actif : <strong>{activeGroupFilter.label}</strong></span>
-				<button onclick={() => (activeGroupFilter = null)}
-					>Effacer le filtre</button
-				>
-			</div>
-		{/if}
-
-    {#if isGrouped && !activeGroupFilter}
-      {#each Object.keys(grouped).sort() as groupName}
-        <section class="resource-group">
-          <h2 class="group-title">{groupName}</h2>
-          <div class="card-grid">
-            {#each grouped[groupName] as app}
-              <!-- Ajout de : string -->
-              <Card {app} {groupName} onGroupFilter={filterByGroup} />
-            {/each}
-          </div>
-        </section>
-      {/each}
-    {:else}
-      <div class="card-grid">
-        {#each displayResources as app}
-          <!-- Ajout de : string -->
-          <Card {app} groupName={app.DisplayName || app.Group || 'Default'} onGroupFilter={filterByGroup} />
-        {/each}
-      </div>
-    {/if}
-	{/if}
-</main>
-
 <style>
-	.container {
-		max-width: 1280px;
-		margin: 2rem auto;
-		padding: 0 2rem;
-	}
-	.resource-group {
-		margin-bottom: 2.5rem;
-	}
-	.group-title {
-		font-size: 1.1rem;
-		font-weight: 600;
-		color: var(--text-muted);
-		margin-bottom: 1rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		border-bottom: 1px solid var(--border-color);
-		padding-bottom: 0.5rem;
-	}
-	.card-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-		gap: 1.5rem;
-	}
-
-	.filter-banner {
+	main {
+		max-width: 1080px;
+		margin: 0 auto;
+		padding: 20px clamp(16px, 4vw, 40px) 32px;
 		display: flex;
-		justify-content: space-between;
+		flex-direction: column;
+		gap: 32px;
+	}
+	.search {
+		position: relative;
+		display: flex;
 		align-items: center;
-		background-color: var(--card-bg);
-		border: 1px solid var(--border-color);
-		border-radius: 8px;
-		padding: 0.75rem 1rem;
-		margin-bottom: 1.5rem;
-		font-size: 0.9rem;
+		width: 100%;
+		max-width: 620px;
+		margin: 0 auto;
 		color: var(--text-muted);
 	}
-	.filter-banner button {
-		background: none;
-		border: 1px solid var(--border-color);
-		border-radius: 6px;
-		padding: 0.3rem 0.6rem;
-		cursor: pointer;
-		color: var(--text-color);
-		font-size: 0.8rem;
-	}
-
-	.card.skeleton {
+	.search :global(svg) {
+		position: absolute;
+		left: 14px;
 		pointer-events: none;
 	}
-	.card-icon-wrapper.skeleton-bg {
-		background-color: var(--input-bg);
-	}
-	.skeleton-avatar {
-		width: 20px;
-		height: 20px;
-		border-radius: 4px;
-		background-color: var(--border-color);
-		animation: pulse 1.5s infinite ease-in-out;
-	}
-	.skeleton-line {
-		height: 12px;
-		background-color: var(--border-color);
-		border-radius: 4px;
-		animation: pulse 1.5s infinite ease-in-out;
-	}
-	.skeleton-line.title {
-		width: 120px;
-	}
-	.skeleton-line.desc {
-		margin-top: 0.75rem;
+	.search input {
 		width: 100%;
+		height: 48px;
+		padding: 0 16px 0 44px;
+		border: 1px solid var(--border-color);
+		border-radius: 12px;
+		background: var(--card-bg);
+		color: var(--text-color);
+		font-size: 16px;
 	}
-	.skeleton-line.desc.short {
-		margin-top: 0.5rem;
-		width: 60%;
+	.search input::placeholder {
+		color: var(--text-muted);
+		opacity: 1;
 	}
-	.skeleton-line.link {
-		width: 60px;
-		height: 16px;
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 8px;
 	}
-	@keyframes pulse {
-		0% {
-			opacity: 0.6;
-		}
-		50% {
-			opacity: 0.3;
-		}
-		100% {
-			opacity: 0.6;
-		}
+	.chips button {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 44px;
+		padding: 0 16px;
+		border: 1px solid var(--border-color);
+		border-radius: 22px;
+		background: var(--card-bg);
+		font-size: 14px;
+		font-weight: 500;
+	}
+	.chips button:hover {
+		background: var(--hover-bg);
+	}
+	.chips button[aria-pressed="true"] {
+		background: var(--text-color);
+		border-color: var(--text-color);
+		color: var(--bg-color);
+	}
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+		gap: 12px;
+	}
+	h2 {
+		margin-bottom: 8px;
+		font-size: 17px;
+	}
+	.muted {
+		color: var(--text-muted);
+		font-size: 13px;
 	}
 
-	.notice {
-		position: fixed;
-		bottom: 1.5rem;
-		left: 50%;
-		transform: translateX(-50%);
-		z-index: 20;
-		background-color: var(--card-bg);
-		color: var(--text-color);
-		border: 1px solid var(--border-color);
-		border-radius: 8px;
-		box-shadow: var(--shadow);
-		padding: 0.6rem 1rem;
-		font-size: 0.9rem;
+	footer {
+		border-top: 1px solid var(--border-color);
+		padding-top: 8px;
 	}
-	.retry {
+	.line {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 44px;
+		border: 0;
 		background: none;
-		border: 1px solid var(--border-color);
-		border-radius: 6px;
-		padding: 0.4rem 0.8rem;
-		cursor: pointer;
-		color: var(--text-color);
-	}
-	.empty-state {
-		grid-column: 1 / -1;
-		text-align: center;
 		color: var(--text-muted);
-		padding: 4rem 0;
+		font-size: 14px;
+		text-align: left;
+	}
+	.line :global(svg) {
+		flex: none;
+	}
+	.chevron {
+		display: flex;
+		transform: rotate(-90deg);
+	}
+	.chevron.open {
+		transform: none;
+	}
+	.service {
+		width: 100%;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 14px;
+		padding: 10px 12px;
+		border: 0;
+		border-radius: 12px;
+		background: none;
+		text-align: left;
+	}
+	.service:hover,
+	.service.selected {
+		background: var(--hover-bg);
+	}
+	.service-text {
+		flex: 1 1 180px;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		overflow-wrap: anywhere;
+	}
+	.service strong {
+		font-weight: 600;
+	}
+	.task {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.skeleton {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 1rem;
+		gap: 16px;
+		padding: 24px 12px 38px;
+	}
+	.skeleton span {
+		width: 72px;
+		height: 72px;
+		border-radius: 17px;
+		background: var(--border-color);
+		animation: pulse 1.5s infinite ease-in-out;
+	}
+	.skeleton span + span {
+		width: 90px;
+		height: 12px;
+		border-radius: 4px;
+	}
+	@keyframes pulse {
+		50% {
+			opacity: 0.4;
+		}
+	}
+	.empty {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 16px;
+		padding: 56px 0;
+		color: var(--text-muted);
+		text-align: center;
+	}
+	.empty button {
+		height: 44px;
+		padding: 0 18px;
+		border: 1px solid var(--border-color);
+		border-radius: 10px;
+		background: var(--card-bg);
+		color: var(--text-color);
+	}
+	.notice {
+		position: fixed;
+		z-index: 30;
+		bottom: 24px;
+		left: 50%;
+		transform: translateX(-50%);
+		width: max-content;
+		max-width: calc(100% - 32px);
+		padding: 12px 18px;
+		border-radius: 10px;
+		background: var(--text-color);
+		color: var(--bg-color);
+		box-shadow: var(--shadow);
+		font-size: 14px;
+	}
+
+	@media (min-width: 1000px) {
+		/* The panel is fixed: leave it its width */
+		.with-panel {
+			padding-right: 400px;
+		}
+	}
+	@media (max-width: 700px) {
+		/* One scrolling line instead of a wall of chips */
+		.chips {
+			flex-wrap: nowrap;
+			justify-content: flex-start;
+			overflow-x: auto;
+			scrollbar-width: none;
+			margin: 0 -16px;
+			padding: 3px 16px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.skeleton span {
+			animation: none;
+		}
 	}
 </style>

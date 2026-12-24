@@ -54,7 +54,7 @@ L'autorisation se fait dans `handlers/catalog.go` : `quadboard.group` doit figur
 
 ### Frontend
 
-- Les sources actives sont dans `web/` (Svelte 5 avec runes, Vite, icônes Lucide). Les appels à l'API passent par `web/src/lib/api.ts`, qui gère le 401. L'interface interroge le catalogue toutes les 30 s quand l'onglet est visible.
+- Les sources actives sont dans `web/` (Svelte 5 avec runes, Vite, icônes Lucide). Les appels à l'API passent par `web/src/lib/api.ts`, qui gère le 401. L'interface interroge le catalogue toutes les 30 s quand l'onglet est visible. Les types de l'API sont dans `lib/types.ts` ; les favoris sont dans le `localStorage` du navigateur (`lib/favorites.svelte.ts`).
 - Vite écrit dans `internal/http/view/dist` (vidé à chaque build), embarqué par `go:embed all:dist`. Seul `dist/.gitkeep` est versionné (recopié depuis `web/public/.gitkeep`) : un `go build` sur un clone frais compile, mais `/` répond 500 tant que le frontend n'est pas construit. Modifier `web/index.html`, jamais le fichier généré.
 - Le JS et le CSS ont une empreinte dans leur nom et sont servis en cache `immutable` ; `index.html` et les images (noms fixes, `web/public/assets/img`) sont en `no-cache`.
 - `quadboard.icon` accepte toute icône Lucide : `web/src/lib/icons.ts` charge à la demande la table `icon-registry.ts` (un fichier par icône, environ 56 Ko compressés pour la table), puis seulement les icônes utilisées.
