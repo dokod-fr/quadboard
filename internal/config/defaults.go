@@ -31,6 +31,9 @@ func defaultConfig() Config {
 				GuessLogos: true,
 			},
 		},
+		Health: HealthConfig{
+			Interval: 30,
+		},
 		Auth: AuthConfig{
 			SecretKey: "",
 			Secure:    true, // Default to true for security; can be overridden for testing purposes

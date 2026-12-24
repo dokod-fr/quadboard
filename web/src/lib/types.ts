@@ -9,6 +9,8 @@ export interface Resource {
   Group: string;
   DisplayName: string;
   Authorized: boolean;
+  /** "healthy" or "unreachable" once checked, "unknown" otherwise */
+  Health: string;
   Kind: "" | "app" | "service" | "task";
   // Only for administrators
   Source: string;

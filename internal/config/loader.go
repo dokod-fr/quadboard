@@ -125,6 +125,7 @@ func applyEnvVars(cfg *Config) error {
 	}
 
 	envInt(&errs, "QUADBOARD_REFRESH_INTERVAL", &cfg.Providers.RefreshInterval)
+	envInt(&errs, "QUADBOARD_HEALTH_INTERVAL", &cfg.Health.Interval)
 	if val, ok := os.LookupEnv("QUADBOARD_QUADLET_PATHS"); ok {
 		paths := strings.Split(val, ",")
 		for i := range paths {

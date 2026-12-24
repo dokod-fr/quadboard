@@ -21,6 +21,7 @@ type Catalog struct {
 	mu        sync.RWMutex
 	resources []domain.Resource
 	status    Status
+	health    map[string]domain.HealthStatus // by resource ID, set by the Monitor
 }
 
 // Status describes the last successful scan.
@@ -50,15 +51,29 @@ func NewCatalog(registry *ProviderRegistry) *Catalog {
 	}
 }
 
-// Resources returns a copy of the cached resources.
+// Resources returns a copy of the cached resources, with their last known health.
 func (c *Catalog) Resources() []domain.Resource {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
 	copied := make([]domain.Resource, len(c.resources))
 	copy(copied, c.resources)
+	for i := range copied {
+		if health, ok := c.health[copied[i].ID]; ok {
+			copied[i].Health = health
+		}
+	}
 
 	return copied
+}
+
+// SetHealth replaces the health of the resources. It is kept apart from them:
+// an application that stops answering is not a change of the catalog.
+func (c *Catalog) SetHealth(health map[string]domain.HealthStatus) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.health = health
 }
 
 // Status returns the version and time of the last successful scan.

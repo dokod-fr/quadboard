@@ -37,6 +37,10 @@ func validate(cfg Config) error {
 		errs = append(errs, fmt.Errorf("providers.refresh_interval cannot be negative, got %d", cfg.Providers.RefreshInterval))
 	}
 
+	if cfg.Health.Interval < 0 {
+		errs = append(errs, fmt.Errorf("health.interval cannot be negative, got %d", cfg.Health.Interval))
+	}
+
 	if raw := cfg.UI.DozzleURL; raw != "" {
 		if u, err := url.Parse(raw); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			errs = append(errs, fmt.Errorf("ui.dozzle_url must be an http or https URL, got %q", raw))

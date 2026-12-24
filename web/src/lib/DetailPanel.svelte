@@ -2,6 +2,7 @@
 	import { ExternalLink, ScrollText, X } from "@lucide/svelte";
 	import AppIcon from "./AppIcon.svelte";
 	import FavoriteButton from "./FavoriteButton.svelte";
+	import HealthDot from "./HealthDot.svelte";
 	import type { Resource } from "./types";
 
 	let {
@@ -21,6 +22,8 @@
 		service: "Service sans interface web",
 		task: "Lancé à la demande",
 	};
+
+	const states: Record<string, string> = { healthy: "Accessible", unreachable: "Injoignable" };
 
 	// Move the focus into the panel when it opens or changes, so that the
 	// keyboard and screen readers follow.
@@ -67,6 +70,13 @@
 			<div><dt>Type</dt><dd>{kinds[app.Kind]}</dd></div>
 		{/if}
 		{#if app.URL}
+			<div>
+				<dt>État</dt>
+				<dd class="state">
+					<HealthDot health={app.Health} />
+					{states[app.Health] ?? "Non vérifié"}
+				</dd>
+			</div>
 			<div><dt>Adresse</dt><dd>{app.URL.replace(/^https?:\/\//, "")}</dd></div>
 		{/if}
 		{#if app.Group}
@@ -165,6 +175,11 @@
 		text-align: right;
 		min-width: 0;
 		overflow-wrap: anywhere;
+	}
+	.state {
+		display: flex;
+		align-items: center;
+		gap: 8px;
 	}
 	ul {
 		list-style: none;

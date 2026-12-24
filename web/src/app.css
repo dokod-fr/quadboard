@@ -7,6 +7,8 @@
     --primary-color: #1160d0;
     --on-primary: #ffffff;
     --favorite-color: #fb9800;
+    --ok-color: #0a8f77;
+    --down-color: #e0560b;
     --border-color: #d9e0e8;
     --hover-bg: #e9eef5;
     /* Behind logos: stays light in dark mode, many logos are black or dark blue */
@@ -22,6 +24,8 @@
     --text-muted: #a3b1c2;
     --primary-color: #8ab8ff;
     --on-primary: #10161e;
+    --ok-color: #4cc2a8;
+    --down-color: #ff8a4c;
     --border-color: #2d3947;
     --hover-bg: #222d3a;
     --tile-bg: #e6ebf2;

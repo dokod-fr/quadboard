@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -222,5 +223,30 @@ func TestBuildDetails(t *testing.T) {
 	if vpn.Name != "vpn" || vpn.Source != "vpn.container" ||
 		!slices.Equal(vpn.Containers, []domain.Container{{Name: "systemd-vpn", Image: "wireguard:1"}}) {
 		t.Errorf("unexpected details: %+v", vpn)
+	}
+}
+
+func TestBuildEndpoint(t *testing.T) {
+	const port = "Label=traefik.http.services.x.loadbalancer.server.port="
+	resources := buildFiles(t, map[string]string{
+		"solo.container":    "[Container]\nContainerName=my-solo\nNetwork=spider.network:ip=10.0.0.2\nNetwork=other.network\n" + port + "8080\n",
+		"default.container": "[Container]\nLabel=traefik.http.services.x.loadbalancer.server.scheme=https\n" + port + "443\n",
+		"noport.container":  "[Container]\n",
+		"badport.container": "[Container]\n" + port + "8080/evil\n",
+		"cloud.pod":         "[Pod]\nPodName=my-cloud\nNetwork=spider.network\n",
+		"cloud-a.container": "[Container]\nPod=cloud.pod\n",
+		"cloud-b.container": "[Container]\nPod=cloud.pod\nContainerName=nginx\n" + port + "80\n",
+	})
+
+	for id, want := range map[string]*domain.Endpoint{
+		"solo":    {URL: "http://my-solo:8080/", Networks: []string{"spider.network", "other.network"}},
+		"default": {URL: "https://systemd-default:443/"},
+		"noport":  nil,
+		"badport": nil,
+		"cloud":   {URL: "http://my-cloud:80/", Networks: []string{"spider.network"}},
+	} {
+		if got := resources[id].Endpoint; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: endpoint = %+v, want %+v", id, got, want)
+		}
 	}
 }
