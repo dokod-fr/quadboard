@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.1.0](https://github.com/dokod-fr/quadboard/compare/v3.0.0...v3.1.0) (2026-12-24)
+
+
+### Features
+
+* check that the applications answer ([dc8e3aa](https://github.com/dokod-fr/quadboard/commit/dc8e3aaaf49abe90b8affbc081f6aa567ac0ae52))
+* **quadlet:** tell applications, services and tasks apart ([cd24fc1](https://github.com/dokod-fr/quadboard/commit/cd24fc1f43bb8fd34ed5655b30e873fbe80b8997))
+* **ui:** new launcher home with favorites and a detail panel ([34f976e](https://github.com/dokod-fr/quadboard/commit/34f976ed91f4440767a155714ebdb1c83ddfda7a))
+
+
+### Bug Fixes
+
+* **quadlet:** hide oneshot containers and add the quadboard.hide label ([cf61917](https://github.com/dokod-fr/quadboard/commit/cf61917223cbf01e24b7d1c198d59750f7e2e2b1))
+
 ## [3.0.0](https://github.com/dokod-fr/quadboard/compare/v2.2.1...v3.0.0) (2026-12-23)
 
 
