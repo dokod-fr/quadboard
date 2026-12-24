@@ -3,7 +3,10 @@ package quadlet
 import (
 	"context"
 	"log/slog"
+	"maps"
+	"net"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -55,6 +58,30 @@ func kindOf(res *domain.Resource, oneshot, enabled bool) domain.Kind {
 	}
 }
 
+// endpoint builds the address Traefik itself uses, from the port (and scheme)
+// of its labels. It is nil without a port label: the port is then only in the image.
+func endpoint(labels map[string]string, host string, networks []string) *domain.Endpoint {
+	const prefix, suffix = "traefik.http.services.", ".loadbalancer.server.port"
+
+	for _, key := range slices.Sorted(maps.Keys(labels)) {
+		if !strings.HasPrefix(key, prefix) || !strings.HasSuffix(key, suffix) {
+			continue
+		}
+		if _, err := strconv.ParseUint(labels[key], 10, 16); err != nil {
+			continue
+		}
+		scheme := "http"
+		if labels[strings.TrimSuffix(key, "port")+"scheme"] == "https" {
+			scheme = "https"
+		}
+		return &domain.Endpoint{
+			URL:      scheme + "://" + net.JoinHostPort(host, labels[key]) + "/",
+			Networks: networks,
+		}
+	}
+	return nil
+}
+
 /* ======= End utility functions ======== */
 
 // Build turns the parsed model into resources. When a resource has neither icon
@@ -78,6 +105,7 @@ func Build(model *Model, logos LogoResolver) ([]domain.Resource, error) {
 		resources[id] = res
 	}
 
+	pods := make(map[string]Pod)
 	// Pods that start by themselves, or that one of their containers starts.
 	enabledPods := make(map[string]bool)
 	// Pods hidden by quadboard.hide: their containers are hidden with them.
@@ -106,6 +134,9 @@ func Build(model *Model, logos LogoResolver) ([]domain.Resource, error) {
 
 		add(pod.Filename, pod.Path, res)
 		enabledPods[pod.Filename] = enabledPods[pod.Filename] || pod.Enabled
+		if _, exists := pods[pod.Filename]; !exists {
+			pods[pod.Filename] = pod
+		}
 	}
 
 	// Standalone containers become Resources.
@@ -127,6 +158,7 @@ func Build(model *Model, logos LogoResolver) ([]domain.Resource, error) {
 			enrichResource(res, container.Labels)
 			res.Containers = []domain.Container{{Name: container.RuntimeName, Image: container.Image}}
 			res.Kind = kindOf(res, container.Oneshot, container.Enabled)
+			res.Endpoint = endpoint(container.Labels, container.RuntimeName, container.Networks)
 
 			add(container.Filename, container.Path, res)
 			images[container.Filename] = append(images[container.Filename], container.Image)
@@ -149,6 +181,12 @@ func Build(model *Model, logos LogoResolver) ([]domain.Resource, error) {
 			continue
 		}
 		enabledPods[container.Pod] = enabledPods[container.Pod] || container.Enabled
+
+		// On the network, the containers of a pod answer to the name of the pod.
+		if podRes.Endpoint == nil {
+			pod := pods[container.Pod]
+			podRes.Endpoint = endpoint(container.Labels, pod.RuntimeName, pod.Networks)
+		}
 
 		// If not found in Pod, it would be in container
 		if podRes.Description == "" && container.Description != "" {

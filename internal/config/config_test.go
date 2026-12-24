@@ -365,3 +365,18 @@ func TestDozzleURL(t *testing.T) {
 		}
 	}
 }
+
+func TestHealthInterval(t *testing.T) {
+	cfg, _, err := Load()
+	if err != nil || cfg.Health.Interval != 30 {
+		t.Errorf("default interval = %d, %v, want 30", cfg.Health.Interval, err)
+	}
+	t.Setenv("QUADBOARD_HEALTH_INTERVAL", "0")
+	if cfg, _, err = Load(); err != nil || cfg.Health.Interval != 0 {
+		t.Errorf("interval = %d, %v, want 0", cfg.Health.Interval, err)
+	}
+	t.Setenv("QUADBOARD_HEALTH_INTERVAL", "-1")
+	if _, _, err = Load(); err == nil {
+		t.Error("a negative interval must be rejected")
+	}
+}

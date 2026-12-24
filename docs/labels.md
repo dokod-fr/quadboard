@@ -72,6 +72,22 @@ A `Type=oneshot` container is always a task, even with a URL. Inside a pod, it i
 
 Administrators are the members of `ui.admin_group`, see [Configuration](configuration.md#ui-configuration).
 
+## Availability
+
+QuadBoard regularly checks that each application answers, and shows it as "Accessible" or "Injoignable" to every user allowed to open it.
+
+The check goes straight to the container, on its Podman network, using the port given to Traefik:
+
+```ini
+Label=traefik.http.services.my-app.loadbalancer.server.port=8080
+```
+
+Going through the public address would be misleading: the login page of the reverse proxy may answer for an application that is down.
+
+*   Any answer counts, even an error page or a login page, except 502, 503 and 504.
+*   Two failures in a row are needed, so that a restart goes unnoticed.
+*   Nothing is displayed when QuadBoard cannot tell: no port label, or no network in common with the application (`Network=`).
+
 ## Example Quadlet
 
 Here is a complete example of a `.container` Quadlet file utilizing QuadBoard labels:

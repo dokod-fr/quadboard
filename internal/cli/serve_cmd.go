@@ -114,8 +114,10 @@ func Run(cmd *cobra.Command, args []string) error {
 
 	server := http.NewServer(cfg, router)
 
-	// Periodic scans, so that added, changed or removed Quadlets show up without restart
+	// Background work, stopped with the server.
 	var watcher sync.WaitGroup
+
+	// Periodic scans, so that added, changed or removed Quadlets show up without restart
 	if interval := cfg.Providers.RefreshInterval; interval > 0 {
 		slog.Info("Periodic catalog refresh enabled", slog.Int("interval_seconds", interval))
 		watcher.Add(1)
@@ -125,6 +127,18 @@ func Run(cmd *cobra.Command, args []string) error {
 		}()
 	} else {
 		slog.Info("Periodic catalog refresh disabled: restart QuadBoard to see Quadlet changes")
+	}
+
+	// Checks that the applications answer, on their container network
+	if interval := cfg.Health.Interval; interval > 0 {
+		slog.Info("Application checks enabled", slog.Int("interval_seconds", interval))
+		watcher.Add(1)
+		go func() {
+			defer watcher.Done()
+			app.NewMonitor(catalog).Watch(ctx, time.Duration(interval)*time.Second)
+		}()
+	} else {
+		slog.Info("Application checks disabled")
 	}
 
 	err = server.Run(ctx)

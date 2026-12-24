@@ -49,6 +49,8 @@ func parsePod(p *Pod) error {
 	p.Name = displayName(file.Section("Pod").First("PodName"), p.Filename)
 	p.Description = file.Section("Unit").First("Description")
 
+	p.RuntimeName = displayName(file.Section("Pod").First("PodName"), "systemd-"+p.Filename)
+	p.Networks = networks(file.Section("Pod")["Network"])
 	p.Enabled = isEnabled(file)
 
 	p.Labels = parseLabels(file.Section("Pod")["Label"])
@@ -66,6 +68,7 @@ func parseContainer(c *Container) error {
 	c.Description = file.Section("Unit").First("Description")
 	c.Image = file.Section("Container").First("Image")
 	c.RuntimeName = displayName(file.Section("Container").First("ContainerName"), "systemd-"+c.Filename)
+	c.Networks = networks(file.Section("Container")["Network"])
 	c.Enabled = isEnabled(file)
 	c.Oneshot = strings.EqualFold(file.Section("Service").First("Type"), "oneshot")
 
@@ -82,6 +85,17 @@ func parseContainer(c *Container) error {
 func isEnabled(file unitfile.UnitFile) bool {
 	install := file.Section("Install")
 	return install.First("WantedBy") != "" || install.First("RequiredBy") != ""
+}
+
+// networks returns the network names, without their options ("spider.network:ip=10.0.0.2").
+func networks(values []string) []string {
+	var names []string
+	for _, value := range values {
+		if name, _, _ := strings.Cut(value, ":"); name != "" {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // displayName falls back to the file name when PodName= / ContainerName= is not set.

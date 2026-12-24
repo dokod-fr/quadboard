@@ -14,6 +14,8 @@ type Pod struct {
 	Path        string
 	Description string
 	Labels      map[string]string
+	RuntimeName string // name given by Podman: PodName=, or systemd-<Filename>
+	Networks    []string
 	Enabled     bool // WantedBy= or RequiredBy= in [Install]: starts by itself
 }
 
@@ -25,8 +27,9 @@ type Container struct {
 	Pod         string
 	Image       string
 	RuntimeName string // name given by Podman: ContainerName=, or systemd-<Filename>
-	Oneshot     bool   // Type=oneshot in [Service]: runs a task and exits
-	Enabled     bool   // WantedBy= or RequiredBy= in [Install]: starts by itself
+	Networks    []string
+	Oneshot     bool // Type=oneshot in [Service]: runs a task and exits
+	Enabled     bool // WantedBy= or RequiredBy= in [Install]: starts by itself
 	Labels      map[string]string
 }
 

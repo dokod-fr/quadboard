@@ -14,7 +14,8 @@ Not every container is an application: VPNs, init containers and periodic jobs h
 - A `Resource` has a `Kind`: `app` (has a URL), `service` (no URL, started by its `[Install]` section) or `task` (`Type=oneshot`, or no URL and nothing in `[Install]`). Providers set it; no label is needed.
 - `quadboard.hide` removes a resource that these rules would show. There is no label to force a kind.
 - Containers, images and source file are sent only to the members of `ui.admin_group`, as are services and tasks. The filtering is done by the API, not by the UI.
-- QuadBoard keeps reading files only. State, memory and CPU usage would need the Podman socket, which gives control over every container; logs are delegated to Dozzle through a link.
+- Availability is checked with an HTTP request to the container, on its network and with the port of its Traefik labels, not through the reverse proxy. It is kept apart from the catalog: an application that stops answering is not a change of the catalog.
+- Memory and CPU usage would need the Podman socket, which gives control over every container; logs are delegated to Dozzle through a link.
 
 ## Consequences
 

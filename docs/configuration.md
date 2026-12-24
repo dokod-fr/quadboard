@@ -16,7 +16,7 @@ QuadBoard refuses to start, and lists every problem found, when the configuratio
 
 - the configuration file cannot be read (including a `QUADBOARD_CONFIG_FILE` pointing to a missing file) or is not valid YAML;
 - an environment variable expecting a number or a boolean has another value (e.g. `QUADBOARD_REFRESH_INTERVAL=30s`);
-- a value is out of range: empty `server.address`, timeouts not positive, negative `refresh_interval`, unknown `logging.level` or `logging.format`;
+- a value is out of range: empty `server.address`, timeouts not positive, negative `refresh_interval` or `health.interval`, unknown `logging.level` or `logging.format`;
 - `ui.dozzle_url` is not an `http` or `https` URL;
 - OIDC is incomplete (see below).
 
@@ -51,6 +51,9 @@ providers:
     # Guess a logo from the container image on cdn.simpleicons.org
     # when neither quadboard.icon nor quadboard.logo is set
     guess_logos: true
+health:
+  # Seconds between two checks of the applications; 0 disables them
+  interval: 30
 # Required if OIDC is enabled  
 auth:
   secret_key: "change-me-at-least-32-characters-long" # openssl rand -base64 32
@@ -97,6 +100,7 @@ All environment variables start with the QUADBOARD_ prefix.
 | Variable                      | Description               | Default                |
 |-------------------------------|---------------------------|------------------------|	
 | QUADBOARD_REFRESH_INTERVAL | Seconds between two scans of the Quadlet directories, so that added, changed or removed Quadlets show up without restarting QuadBoard. `0` disables periodic scans. A scan can also be triggered with `POST /api/v1/catalog/refresh` (at most once every 10 seconds). | `30` |
+| QUADBOARD_HEALTH_INTERVAL | Seconds between two checks that the applications answer. `0` disables them. See [Availability](labels.md#availability). | `30` |
 | QUADBOARD_QUADLET_PATHS	      | Comma-separated list of directories to scan for Quadlet files. A leading `~` is replaced by the home directory, here and in the YAML file. Missing directories are reported once at startup and picked up as soon as they are created. | /etc/containers/systemd/, ~/.config/containers/systemd/ (`$XDG_CONFIG_HOME/containers/systemd/` when set) |
 | QUADBOARD_QUADLET_GUESS_LOGOS | Set to `false` to stop guessing logos from container images on `cdn.simpleicons.org` (e.g. offline hosts). No request is then made to this site. | `true` |
   

@@ -5,6 +5,7 @@ type Config struct {
 	Server    ServerConfig    `yaml:"server"`
 	Logging   LoggingConfig   `yaml:"logging"`
 	Providers ProvidersConfig `yaml:"providers"`
+	Health    HealthConfig    `yaml:"health"`
 	Auth      AuthConfig      `yaml:"auth"`
 	UI        UIConfig        `yaml:"ui"`
 }
@@ -24,6 +25,11 @@ type ProvidersConfig struct {
 	// RefreshInterval is the delay between two scans, in seconds. 0 disables periodic scans.
 	RefreshInterval int           `yaml:"refresh_interval"`
 	Quadlet         QuadletConfig `yaml:"quadlet"`
+}
+
+type HealthConfig struct {
+	// Interval is the delay between two checks of the applications, in seconds. 0 disables them.
+	Interval int `yaml:"interval"`
 }
 
 type QuadletConfig struct {
