@@ -23,6 +23,7 @@ type Container struct {
 	Description string
 	Pod         string
 	Image       string
+	Oneshot     bool // Type=oneshot in [Service]: runs a task and exits
 	Labels      map[string]string
 }
 

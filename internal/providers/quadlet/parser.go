@@ -63,6 +63,7 @@ func parseContainer(c *Container) error {
 	c.Name = displayName(file.Section("Container").First("ContainerName"), c.Filename)
 	c.Description = file.Section("Unit").First("Description")
 	c.Image = file.Section("Container").First("Image")
+	c.Oneshot = strings.EqualFold(file.Section("Service").First("Type"), "oneshot")
 
 	if pod := file.Section("Container").First("Pod"); pod != "" {
 		c.Pod = strings.TrimSuffix(pod, ".pod")
