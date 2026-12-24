@@ -58,4 +58,9 @@ type UIConfig struct {
 	GroupLabels            map[string]string `yaml:"group_labels"`
 	ShowItSelf             bool              `yaml:"show_self"` // show it self
 	GroupByDefault         bool              `yaml:"group_by_default"`
+	// AdminGroup sees the technical details, the logs link and the services without
+	// a web interface. With OIDC and no admin group, nobody does.
+	AdminGroup string `yaml:"admin_group"`
+	// DozzleURL is the address of Dozzle, to link each resource to its logs. Empty: no link.
+	DozzleURL string `yaml:"dozzle_url"`
 }

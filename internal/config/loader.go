@@ -157,6 +157,13 @@ func applyEnvVars(cfg *Config) error {
 
 	envBool(&errs, "QUADBOARD_UI_GROUP_BY_DEFAULT", &cfg.UI.GroupByDefault)
 
+	if val, ok := os.LookupEnv("QUADBOARD_UI_ADMIN_GROUP"); ok {
+		cfg.UI.AdminGroup = strings.TrimSpace(val)
+	}
+	if val, ok := os.LookupEnv("QUADBOARD_UI_DOZZLE_URL"); ok {
+		cfg.UI.DozzleURL = strings.TrimSpace(val)
+	}
+
 	// ----- AUTH ----- //
 	if val, ok := os.LookupEnv("QUADBOARD_AUTH_SECRET_KEY"); ok {
 		cfg.Auth.SecretKey = val

@@ -40,10 +40,19 @@ func hasHideLabel(filename string, labels map[string]string) bool {
 	return hide
 }
 
-// isHidden tells whether a container must be left out. Oneshot containers (init,
-// backup…) always are: they run a task and have no interface to open.
-func isHidden(container Container) bool {
-	return container.Oneshot || hasHideLabel(container.Filename, container.Labels)
+// kindOf classifies a resource once its metadata is known. A oneshot unit runs a
+// task and exits: whatever its labels say, it is never an application.
+func kindOf(res *domain.Resource, oneshot, enabled bool) domain.Kind {
+	switch {
+	case oneshot:
+		return domain.KindTask
+	case res.URL != "":
+		return domain.KindApp
+	case enabled:
+		return domain.KindService
+	default:
+		return domain.KindTask
+	}
 }
 
 /* ======= End utility functions ======== */
@@ -69,6 +78,8 @@ func Build(model *Model, logos LogoResolver) ([]domain.Resource, error) {
 		resources[id] = res
 	}
 
+	// Pods that start by themselves, or that one of their containers starts.
+	enabledPods := make(map[string]bool)
 	// Pods hidden by quadboard.hide: their containers are hidden with them.
 	hiddenPods := make(map[string]bool)
 
@@ -85,6 +96,7 @@ func Build(model *Model, logos LogoResolver) ([]domain.Resource, error) {
 		res := &domain.Resource{
 			ID:     pod.Filename,
 			Name:   pod.Name,
+			Source: pod.Filename + ".pod",
 			Health: domain.HealthUnknown,
 		}
 		// Description comes from pod first
@@ -93,12 +105,13 @@ func Build(model *Model, logos LogoResolver) ([]domain.Resource, error) {
 		enrichResource(res, pod.Labels)
 
 		add(pod.Filename, pod.Path, res)
+		enabledPods[pod.Filename] = enabledPods[pod.Filename] || pod.Enabled
 	}
 
 	// Standalone containers become Resources.
 	// Containers belonging to a Pod enrich the Pod Resource.
 	for _, container := range model.Containers {
-		if hasTemplateName(container.Filename) || hiddenPods[container.Pod] || isHidden(container) {
+		if hasTemplateName(container.Filename) || hiddenPods[container.Pod] || hasHideLabel(container.Filename, container.Labels) {
 			continue
 		}
 
@@ -107,10 +120,13 @@ func Build(model *Model, logos LogoResolver) ([]domain.Resource, error) {
 			res := &domain.Resource{
 				ID:     container.Filename,
 				Name:   container.Name,
+				Source: container.Filename + ".container",
 				Health: domain.HealthUnknown,
 			}
 			res.Description = container.Description
 			enrichResource(res, container.Labels)
+			res.Containers = []domain.Container{{Name: container.RuntimeName, Image: container.Image}}
+			res.Kind = kindOf(res, container.Oneshot, container.Enabled)
 
 			add(container.Filename, container.Path, res)
 			images[container.Filename] = append(images[container.Filename], container.Image)
@@ -126,6 +142,14 @@ func Build(model *Model, logos LogoResolver) ([]domain.Resource, error) {
 			continue
 		}
 
+		podRes.Containers = append(podRes.Containers, domain.Container{Name: container.RuntimeName, Image: container.Image})
+
+		// An init container of the pod says nothing about the application itself.
+		if container.Oneshot {
+			continue
+		}
+		enabledPods[container.Pod] = enabledPods[container.Pod] || container.Enabled
+
 		// If not found in Pod, it would be in container
 		if podRes.Description == "" && container.Description != "" {
 			podRes.Description = container.Description
@@ -133,6 +157,13 @@ func Build(model *Model, logos LogoResolver) ([]domain.Resource, error) {
 
 		enrichResource(podRes, container.Labels)
 		images[container.Pod] = append(images[container.Pod], container.Image)
+	}
+
+	// The URL of a pod may come from its containers: classify it last.
+	for _, pod := range model.Pods {
+		if res, ok := resources[pod.Filename]; ok && res.Kind == "" {
+			res.Kind = kindOf(res, false, enabledPods[pod.Filename])
+		}
 	}
 
 	guessLogos(resources, images, logos)
@@ -187,6 +218,11 @@ func guessLogos(resources map[string]*domain.Resource, images map[string][]strin
 
 // Use Quadboard labels (first class citizen)
 func enrichResource(res *domain.Resource, labels map[string]string) {
+	// 0. Name (ContainerName= / PodName= otherwise)
+	if val, ok := labels["quadboard.name"]; ok && val != "" {
+		res.Name = val
+	}
+
 	// 1. Group
 	if val, ok := labels["quadboard.group"]; ok {
 		res.Group = val

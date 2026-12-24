@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/dokod-fr/quadboard/internal/auth"
 	"github.com/dokod-fr/quadboard/internal/config"
@@ -27,14 +28,24 @@ func (h *MeHandler) Serve(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	admin := isAdmin(h.cfg, groups)
+	dozzleURL := ""
+	if admin {
+		dozzleURL = strings.TrimSuffix(h.cfg.UI.DozzleURL, "/")
+	}
+
 	response := struct {
 		Username       string   `json:"username"`
 		Groups         []string `json:"groups"`
 		GroupByDefault bool     `json:"groupByDefault"`
+		Admin          bool     `json:"admin"`
+		DozzleURL      string   `json:"dozzleUrl"`
 	}{
 		Username:       username,
 		Groups:         groups,
 		GroupByDefault: h.cfg.UI.GroupByDefault,
+		Admin:          admin,
+		DozzleURL:      dozzleURL,
 	}
 
 	w.Header().Set("Content-Type", "application/json")

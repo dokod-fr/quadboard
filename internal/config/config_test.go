@@ -351,3 +351,17 @@ providers:
 		t.Errorf("Expected %v, got %v", want, cfg.Providers.Quadlet.Paths)
 	}
 }
+
+func TestDozzleURL(t *testing.T) {
+	for value, valid := range map[string]bool{
+		"":                           true,
+		"https://dozzle.example.com": true,
+		"dozzle.example.com":         false,
+		"javascript:alert(1)":        false,
+	} {
+		t.Setenv("QUADBOARD_UI_DOZZLE_URL", value)
+		if _, _, err := Load(); (err == nil) != valid {
+			t.Errorf("QUADBOARD_UI_DOZZLE_URL=%q: valid = %v, want %v (%v)", value, err == nil, valid, err)
+		}
+	}
+}

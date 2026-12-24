@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 )
 
@@ -34,6 +35,12 @@ func validate(cfg Config) error {
 
 	if cfg.Providers.RefreshInterval < 0 {
 		errs = append(errs, fmt.Errorf("providers.refresh_interval cannot be negative, got %d", cfg.Providers.RefreshInterval))
+	}
+
+	if raw := cfg.UI.DozzleURL; raw != "" {
+		if u, err := url.Parse(raw); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			errs = append(errs, fmt.Errorf("ui.dozzle_url must be an http or https URL, got %q", raw))
+		}
 	}
 
 	// An oidc block always enables authentication: an incomplete one must not

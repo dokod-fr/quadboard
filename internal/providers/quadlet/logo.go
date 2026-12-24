@@ -41,7 +41,17 @@ func newSimpleIconsResolver(baseURL string) *SimpleIconsResolver {
 	}
 }
 
+// simpleIconsSlugs gives the Simple Icons name of applications whose image is named otherwise.
+var simpleIconsSlugs = map[string]string{
+	"traefik":         "traefikproxy",
+	"node-red":        "nodered",
+	"rustdesk-server": "rustdesk",
+}
+
 func (s *SimpleIconsResolver) Resolve(ctx context.Context, name string) (string, bool) {
+	if slug, ok := simpleIconsSlugs[name]; ok {
+		name = slug
+	}
 	url := fmt.Sprintf("%s/%s", s.baseURL, name)
 
 	s.mu.Lock()

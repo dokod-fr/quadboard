@@ -17,6 +17,7 @@ QuadBoard refuses to start, and lists every problem found, when the configuratio
 - the configuration file cannot be read (including a `QUADBOARD_CONFIG_FILE` pointing to a missing file) or is not valid YAML;
 - an environment variable expecting a number or a boolean has another value (e.g. `QUADBOARD_REFRESH_INTERVAL=30s`);
 - a value is out of range: empty `server.address`, timeouts not positive, negative `refresh_interval`, unknown `logging.level` or `logging.format`;
+- `ui.dozzle_url` is not an `http` or `https` URL;
 - OIDC is incomplete (see below).
 
 Starting with the defaults instead would drop the `oidc` block and leave the dashboard public.
@@ -120,6 +121,22 @@ All environment variables start with the QUADBOARD_ prefix.
 | `QUADBOARD_UI_SHOW_ITSELF` | Set to `true` to display the QuadBoard container in the dashboard. | `false` |
 | `QUADBOARD_UI_HIDE_UNAUTHORIZED_GROUPS` | Set to `true` to completely hide services the user is not authorized to access (otherwise they are greyed out). | `false` |
 | `QUADBOARD_UI_GROUP_LABELS` | Comma-separated key-value pairs to map technical OIDC groups to display names (e.g., `security:Security,infra:Infra`). | *(Empty)* |
+| `QUADBOARD_UI_GROUP_BY_DEFAULT` | Set to `true` to show the applications by group when the dashboard opens. | `false` |
+| `QUADBOARD_UI_ADMIN_GROUP` | OIDC group of the administrators. Only they see the details of each application (containers, images, Quadlet file), the link to its logs, and the services without a web interface. When OIDC is enabled and this is empty, nobody sees them; without OIDC, everybody does. | *(Empty)* |
+| `QUADBOARD_UI_DOZZLE_URL` | Address of [Dozzle](https://dozzle.dev), to link each application to its logs (e.g., `https://dozzle.example.com`). | *(Empty - no link)* |
+
+The same options in the YAML file:
+
+```yml
+ui:
+  show_self: false
+  hide_unauthorized_groups: false
+  group_by_default: false
+  group_labels:
+    infra: "Infrastructure"
+  admin_group: "admins"
+  dozzle_url: "https://dozzle.example.com"
+```
 
 ## Docker Configuration
 
