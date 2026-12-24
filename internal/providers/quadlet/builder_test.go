@@ -2,6 +2,7 @@ package quadlet
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -107,25 +108,8 @@ func TestBuildIdentifiesByFilename(t *testing.T) {
 	}
 }
 
-func TestBuildHidesNonApplications(t *testing.T) {
-	files := map[string]string{
-		"freshrss-init.container": "[Container]\nImage=alpine:latest\n[Service]\nType=oneshot\n",
-		"job.container":           "[Container]\nLabel=quadboard.hide=false\n[Service]\nType=oneshot\n",
-		"shown.container":         "[Container]\nLabel=quadboard.hide=false\n",
-		"app.container":           "[Container]\nImage=nginx\n[Service]\nType=notify\n",
-		"hidden.container":        "[Container]\nLabel=\"quadboard.hide=true\"\n",
-		"invalid.container":       "[Container]\nLabel=quadboard.hide=maybe\n",
-
-		// A hidden container does not enrich its pod.
-		"media.pod":              "[Pod]\n",
-		"media-app.container":    "[Unit]\nDescription=Media\n[Container]\nPod=media.pod\n",
-		"media-init.container":   "[Container]\nPod=media.pod\nLabel=quadboard.url=https://init.example.com\n[Service]\nType=oneshot\n",
-		"media-hidden.container": "[Container]\nPod=media.pod\nLabel=quadboard.hide=true\nLabel=quadboard.group=hidden\n",
-
-		// A hidden pod hides its containers.
-		"secret.pod":           "[Pod]\nLabel=quadboard.hide=true\n",
-		"secret-app.container": "[Container]\nPod=secret.pod\n",
-	}
+func buildFiles(t *testing.T, files map[string]string) map[string]domain.Resource {
+	t.Helper()
 
 	dir := t.TempDir()
 	for name, content := range files {
@@ -133,7 +117,6 @@ func TestBuildHidesNonApplications(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-
 	model, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -146,15 +129,98 @@ func TestBuildHidesNonApplications(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var ids []string
+	byID := make(map[string]domain.Resource, len(resources))
 	for _, r := range resources {
-		ids = append(ids, r.ID)
-		if r.ID == "media" && (r.Description != "Media" || r.URL != "" || r.Group != "") {
-			t.Errorf("media must only be enriched by its visible container, got %+v", r)
+		byID[r.ID] = r
+	}
+	return byID
+}
+
+func TestBuildHideLabel(t *testing.T) {
+	resources := buildFiles(t, map[string]string{
+		"hidden.container":  "[Container]\nLabel=\"quadboard.hide=true\"\n",
+		"shown.container":   "[Container]\nLabel=quadboard.hide=false\n",
+		"invalid.container": "[Container]\nLabel=quadboard.hide=maybe\n",
+
+		// A hidden container does not enrich its pod.
+		"media.pod":              "[Pod]\n",
+		"media-app.container":    "[Container]\nPod=media.pod\n",
+		"media-hidden.container": "[Container]\nPod=media.pod\nLabel=quadboard.hide=true\nLabel=quadboard.group=hidden\n",
+
+		// A hidden pod hides its containers.
+		"secret.pod":           "[Pod]\nLabel=quadboard.hide=true\n",
+		"secret-app.container": "[Container]\nPod=secret.pod\n",
+	})
+
+	ids := slices.Sorted(maps.Keys(resources))
+	if want := []string{"invalid", "media", "shown"}; !slices.Equal(ids, want) {
+		t.Errorf("resources = %v, want %v", ids, want)
+	}
+	if media := resources["media"]; media.Group != "" || len(media.Containers) != 1 {
+		t.Errorf("hidden container must not enrich its pod, got %+v", media)
+	}
+}
+
+func TestBuildKind(t *testing.T) {
+	const (
+		install = "[Install]\nWantedBy=default.target\n"
+		oneshot = "[Service]\nType=oneshot\n"
+		url     = "Label=quadboard.url=https://app.example.com\n"
+	)
+	resources := buildFiles(t, map[string]string{
+		"app.container":          "[Container]\n" + url,
+		"vpn.container":          "[Container]\n" + install,
+		"timer-job.container":    "[Container]\n",
+		"init.container":         "[Container]\n" + oneshot,
+		"oneshot-url.container":  "[Container]\n" + url + oneshot + install,
+		"web.pod":                "[Pod]\n",
+		"web-app.container":      "[Container]\nPod=web.pod\n" + url,
+		"web-init.container":     "[Container]\nPod=web.pod\nLabel=quadboard.group=init\n" + oneshot,
+		"relay.pod":              "[Pod]\n",
+		"relay-server.container": "[Container]\nPod=relay.pod\n" + install,
+		"batch.pod":              "[Pod]\n",
+		"batch-job.container":    "[Container]\nPod=batch.pod\n" + oneshot + install,
+	})
+
+	want := map[string]domain.Kind{
+		"app":         domain.KindApp,
+		"vpn":         domain.KindService,
+		"timer-job":   domain.KindTask,
+		"init":        domain.KindTask,
+		"oneshot-url": domain.KindTask,
+		"web":         domain.KindApp,
+		"relay":       domain.KindService,
+		"batch":       domain.KindTask,
+	}
+	if len(resources) != len(want) {
+		t.Errorf("expected %d resources, got %v", len(want), slices.Sorted(maps.Keys(resources)))
+	}
+	for id, kind := range want {
+		if got := resources[id].Kind; got != kind {
+			t.Errorf("%s: kind = %q, want %q", id, got, kind)
 		}
 	}
-	slices.Sort(ids)
-	if want := []string{"app", "invalid", "media", "shown"}; !slices.Equal(ids, want) {
-		t.Errorf("resources = %v, want %v", ids, want)
+	if web := resources["web"]; web.Group != "" || len(web.Containers) != 2 {
+		t.Errorf("init container must be listed without enriching its pod, got %+v", web)
+	}
+}
+
+func TestBuildDetails(t *testing.T) {
+	resources := buildFiles(t, map[string]string{
+		"rss.pod":           "[Pod]\nPodName=freshrss\n",
+		"rss-app.container": "[Container]\nPod=rss.pod\nContainerName=freshrss\nImage=freshrss:1\nLabel=quadboard.name=FreshRSS\n",
+		"vpn.container":     "[Container]\nImage=wireguard:1\n",
+	})
+
+	rss := resources["rss"]
+	if rss.Name != "FreshRSS" || rss.Source != "rss.pod" ||
+		!slices.Equal(rss.Containers, []domain.Container{{Name: "freshrss", Image: "freshrss:1"}}) {
+		t.Errorf("unexpected details: %+v", rss)
+	}
+	// Without ContainerName=, Quadlet names the container systemd-<file>.
+	vpn := resources["vpn"]
+	if vpn.Name != "vpn" || vpn.Source != "vpn.container" ||
+		!slices.Equal(vpn.Containers, []domain.Container{{Name: "systemd-vpn", Image: "wireguard:1"}}) {
+		t.Errorf("unexpected details: %+v", vpn)
 	}
 }

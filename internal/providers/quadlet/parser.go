@@ -49,6 +49,8 @@ func parsePod(p *Pod) error {
 	p.Name = displayName(file.Section("Pod").First("PodName"), p.Filename)
 	p.Description = file.Section("Unit").First("Description")
 
+	p.Enabled = isEnabled(file)
+
 	p.Labels = parseLabels(file.Section("Pod")["Label"])
 
 	return nil
@@ -63,6 +65,8 @@ func parseContainer(c *Container) error {
 	c.Name = displayName(file.Section("Container").First("ContainerName"), c.Filename)
 	c.Description = file.Section("Unit").First("Description")
 	c.Image = file.Section("Container").First("Image")
+	c.RuntimeName = displayName(file.Section("Container").First("ContainerName"), "systemd-"+c.Filename)
+	c.Enabled = isEnabled(file)
 	c.Oneshot = strings.EqualFold(file.Section("Service").First("Type"), "oneshot")
 
 	if pod := file.Section("Container").First("Pod"); pod != "" {
@@ -72,6 +76,12 @@ func parseContainer(c *Container) error {
 	c.Labels = parseLabels(file.Section("Container")["Label"])
 
 	return nil
+}
+
+// isEnabled tells whether systemd starts the unit by itself, at boot or with another unit.
+func isEnabled(file unitfile.UnitFile) bool {
+	install := file.Section("Install")
+	return install.First("WantedBy") != "" || install.First("RequiredBy") != ""
 }
 
 // displayName falls back to the file name when PodName= / ContainerName= is not set.

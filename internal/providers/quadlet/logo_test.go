@@ -161,3 +161,17 @@ func TestSimpleIconsResolverNetworkErrorNotCached(t *testing.T) {
 		t.Error("a network error must not be cached")
 	}
 }
+
+func TestSimpleIconsResolverUsesKnownSlugs(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/traefikproxy" {
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	url, ok := newSimpleIconsResolver(server.URL).Resolve(context.Background(), "traefik")
+	if want := server.URL + "/traefikproxy"; !ok || url != want {
+		t.Errorf("Resolve(traefik) = %q, %v, want %q", url, ok, want)
+	}
+}

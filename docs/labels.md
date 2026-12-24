@@ -47,12 +47,30 @@ If you want to display a cleaner, human-readable name on the dashboard instead o
 * If omitted: The service is considered public (if auth is enabled) and placed in the "Default" visual group.
 * Example: `Label="quadboard.group=security"` (If mapped in config, it will display as "Security & Access" on the dashboard).
 
+### `quadboard.name`
+The name displayed on the dashboard.
+*   **If omitted:** `ContainerName=` or `PodName=`, then the file name.
+*   **Example:** `Label="quadboard.name=FreshRSS"`
+
 ### `quadboard.hide`
 Leaves out of the dashboard a container or a pod that would otherwise be shown.
 *   **If omitted:** the container or pod is shown.
 *   **`true`:** the container is hidden; inside a pod, it no longer provides metadata for the pod's card. On a `.pod` file, the pod and all its containers are hidden.
-*   **Note:** `Type=oneshot` containers (init, backup or migration tasks) have no interface to open: they are never shown, whatever this label says.
 *   **Example:** `Label="quadboard.hide=true"`
+
+## Applications, services and tasks
+
+QuadBoard sorts what it finds, without any label:
+
+| Kind | Rule | Displayed |
+|---|---|---|
+| Application | Has a URL (`quadboard.url` or a Traefik `Host()` rule) | As an icon that opens the application |
+| Service | No URL, starts by itself (`WantedBy=` or `RequiredBy=` in `[Install]`) | In "Services sans interface web", for administrators |
+| Task | `Type=oneshot`, or no URL and nothing in `[Install]` (run by a timer or another unit) | Same place, marked "Lancé à la demande" |
+
+A `Type=oneshot` container is always a task, even with a URL. Inside a pod, it is listed in the details of the pod but does not provide its metadata.
+
+Administrators are the members of `ui.admin_group`, see [Configuration](configuration.md#ui-configuration).
 
 ## Example Quadlet
 

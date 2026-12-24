@@ -82,9 +82,19 @@ func (h *CatalogHandler) view(res domain.Resource, groups []string) (ResourceVie
 	}
 
 	// Show it self or not
-	isQuadboard := strings.EqualFold(res.Name, "quadboard") || strings.Contains(strings.ToLower(res.Name), "quadboard")
+	isQuadboard := strings.Contains(strings.ToLower(res.ID), "quadboard") || strings.EqualFold(res.Name, "quadboard") || strings.Contains(strings.ToLower(res.Name), "quadboard")
 	if isQuadboard && !h.config.UI.ShowItSelf {
 		return ResourceView{}, false
+	}
+
+	// Background services and tasks are only of interest to administrators.
+	admin := isAdmin(h.config, groups)
+	if (res.Kind == domain.KindService || res.Kind == domain.KindTask) && (!admin || !isAuthorized) {
+		return ResourceView{}, false
+	}
+	if !admin {
+		res.Source = ""
+		res.Containers = nil
 	}
 
 	// The UI only greys out restricted resources: do not leak their URL,
@@ -105,6 +115,16 @@ func (h *CatalogHandler) view(res domain.Resource, groups []string) (ResourceVie
 }
 
 /* ---- Helper ---- */
+
+// isAdmin tells whether the user sees the technical details. Without
+// authentication there are no users to tell apart: everything is public.
+func isAdmin(cfg *config.Config, groups []string) bool {
+	if !cfg.Auth.OIDCEnabled() {
+		return true
+	}
+	return cfg.UI.AdminGroup != "" && contains(groups, cfg.UI.AdminGroup)
+}
+
 func contains(slice []string, item string) bool {
 	for _, s := range slice {
 		if s == item {
